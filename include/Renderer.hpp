@@ -142,7 +142,8 @@ public:
     void ComputeDrawCommands(
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
-        BindingProvider* cameraProvider);
+        BindingProvider* cameraProvider,
+        bool cullNearPlane = true);
     void DrawOpaque(
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,

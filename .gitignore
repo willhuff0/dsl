@@ -1,3 +1,5 @@
 cmake-build-debug/
 .idea/
 res/shaders/
+/include/terrain/HeightmapGenerator.hpp
+/src/terrain/HeightmapGenerator.cpp

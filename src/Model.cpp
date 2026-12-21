@@ -45,6 +45,7 @@ namespace {
         ShaderIndex opaqueShader;
         ShaderIndex opaqueDoubleSidedShader;
         ShaderIndex transparentShader;
+        bool isDynamic;
     };
 
     struct Material {
@@ -488,7 +489,7 @@ static Node::Ref loadNode(ModelLoadingContext& context, const aiNode* node) {
         InstanceDesc desc {
             .meshIndex = rendererMeshIndex,
             .materialIndex = rendererMaterialIndex,
-            .isDynamic = true,
+            .isDynamic = context.isDynamic,
         };
         GetRenderer().AddInstance(context.commandBuffer, context.frameIndex, component, desc);
     }
@@ -501,7 +502,12 @@ static Node::Ref loadNode(ModelLoadingContext& context, const aiNode* node) {
     return result;
 }
 
-Model ModelLoader::LoadFile(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex, const std::string& path) {
+Model ModelLoader::LoadFile(
+    dvk::CommandBuffer& commandBuffer,
+    uint32_t frameIndex,
+    const std::string& path,
+    bool isDynamic
+) {
     Assimp::Importer importer;
     const aiScene* scene = importer.ReadFile(path.c_str(), IMPORT_FLAGS);
     if (scene == nullptr || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || scene->mRootNode == nullptr) {
@@ -531,6 +537,7 @@ Model ModelLoader::LoadFile(dvk::CommandBuffer& commandBuffer, uint32_t frameInd
         .opaqueShader = _opaque,
         .opaqueDoubleSidedShader = _opaqueDoubleSided,
         .transparentShader = _transparent,
+        .isDynamic = isDynamic,
     };
 
     return Model(loadNode(context, scene->mRootNode));

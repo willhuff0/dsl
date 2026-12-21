@@ -29,7 +29,22 @@ bool GrowingBuffer::Push(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex,
         recreate(commandBuffer, frameIndex);
         didResize = true;
     }
-    buffer->CopyToAndFlush(src, size, dsize);
+
+    auto staging = dvk::Buffer::CreateStagingBuffer(GetDevice(), dsize);
+    staging->CopyToAndFlush(src, 0, dsize);
+    commandBuffer
+        .CopyBuffer(staging, buffer)
+            .AddRegion(0, size, dsize)
+            .FinishBufferCopy()
+        .InsertBarriers()
+            .AddBufferBarrier()
+                .SetBuffer(buffer)
+                .SetStages(vk::PipelineStageFlagBits2::eTransfer, stages)
+                .SetAccess(vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eMemoryRead)
+                .FinishBufferBarrier()
+            .FinishBarriers();
+    GetCommandEncoder().DropRefOnceNotInUse(frameIndex, staging);
+
     size += dsize;
     return didResize;
 }
@@ -72,7 +87,6 @@ void GrowingBuffer::recreate(dvk::CommandBuffer& commandBuffer, uint32_t frameIn
         .SetLabel(label)
         .SetUsage(usage | vk::BufferUsageFlagBits::eTransferSrc | vk::BufferUsageFlagBits::eTransferDst)
         .SetSize(capacity)
-        .EnableCopyToAndFlush()
         .Build();
 
     if (buffer != nullptr) {

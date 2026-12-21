@@ -7,7 +7,7 @@ static constexpr uint64_t BUFFER_GROW_FACTOR = 2;
 static constexpr uint32_t MAX_SHADER_PASSES = 64;
 static constexpr uint32_t MAX_TEXTURES = 1024 * 64;
 static constexpr uint32_t MAX_SAMPLERS = 128;
-static constexpr uint32_t NUM_STORAGE_BUFFERS = 5 + (7 * FRAMES_IN_FLIGHT) + MAX_SHADER_PASSES;
+static constexpr uint32_t NUM_STORAGE_BUFFERS = (3 + 7 + MAX_SHADER_PASSES) * FRAMES_IN_FLIGHT;
 
 void ShaderPass::SetNeedRebindMaterials() {
     for (uint32_t i = 0; i < FRAMES_IN_FLIGHT; i++) {
@@ -19,11 +19,11 @@ Renderer::Renderer(BindingProvider* cameraProvider)
     : _vertexArray(
         "[Mesh Renderer] Vertices",
         vk::BufferUsageFlagBits::eVertexBuffer,
-        vk::PipelineStageFlagBits2::eVertexShader),
+        vk::PipelineStageFlagBits2::eVertexAttributeInput),
     _indexArray(
         "[Mesh Renderer] Indices",
         vk::BufferUsageFlagBits::eIndexBuffer,
-        vk::PipelineStageFlagBits2::eVertexShader),
+        vk::PipelineStageFlagBits2::eIndexInput),
     _meshMetadata(
         "[Mesh Renderer] Mesh Metadata",
         vk::BufferUsageFlagBits::eStorageBuffer,
@@ -43,7 +43,7 @@ Renderer::Renderer(BindingProvider* cameraProvider)
 
     _bindPool = dvk::BindPool::Create(GetDevice())
             .SetLabel("[Mesh Renderer]")
-            .SetMaxSets(32)
+            .SetMaxSets(1 + (2 + MAX_SHADER_PASSES) * FRAMES_IN_FLIGHT)
             .AddEntry(vk::DescriptorType::eStorageBuffer, NUM_STORAGE_BUFFERS)
             .AddEntry(vk::DescriptorType::eSampledImage, MAX_TEXTURES)
             .AddEntry(vk::DescriptorType::eSampler, MAX_SAMPLERS)
@@ -126,7 +126,7 @@ Renderer::Renderer(BindingProvider* cameraProvider)
         .SetSize(BUFFER_START_SIZE)
         .Build<FRAMES_IN_FLIGHT>();
     _compactedCommands = dvk::Buffer::Create(GetDevice())
-    .SetLabel("[Mesh Renderer] Compacted Commands")
+        .SetLabel("[Mesh Renderer] Compacted Commands")
         .SetUsage(vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndirectBuffer)
         .SetSize(BUFFER_START_SIZE)
         .Build<FRAMES_IN_FLIGHT>();
@@ -187,7 +187,7 @@ Renderer::Renderer(BindingProvider* cameraProvider)
         .SetLabel("[Mesh Renderer] Compute")
         .AddPushConstantRange()
             .SetStage(vk::ShaderStageFlagBits::eCompute)
-            .SetSize(sizeof(uint32_t))
+            .SetSize(2 * sizeof(uint32_t))
             .FinishPushConstantRange()
         .AddBindSetLayout(_staticBindSetLayout)
         .AddBindSetLayout(_perFrameBindSetLayout)
@@ -233,6 +233,7 @@ Renderer::Renderer(BindingProvider* cameraProvider)
             .SetVertexInput(RENDERER_VERTEX_BINDINGS, RENDERER_VERTEX_ATTRIBUTES)
             .SetRasterizer()
                 .SetCullMode(vk::CullModeFlagBits::eFront)
+                .EnableDepthClamp()
                 .FinishRasterizer()
             .AddStage(vk::ShaderStageFlagBits::eVertex, depthOnlyShader, "VertexMain").FinishStage()
             .EnableDepth(SHADOW_DEPTH_FORMAT)
@@ -467,9 +468,33 @@ void Renderer::UploadWorldState(dvk::CommandBuffer& commandBuffer, uint32_t fram
 void Renderer::ComputeDrawCommands(
     dvk::CommandBuffer& commandBuffer,
     uint32_t frameIndex,
-    BindingProvider* cameraProvider
+    BindingProvider* cameraProvider,
+    bool cullNearPlane
 ) {
     commandBuffer.BeginRegion("[Mesh Renderer] Compute Draw Commands", glm::vec4(0.6f, 0.4f, 0.4f, 1.0f));
+
+    commandBuffer.InsertBarriers()
+        .AddBufferBarrier()
+            .SetBuffer(_meshInstanceCounts[frameIndex])
+            .SetAccess(vk::AccessFlagBits2::eNone, vk::AccessFlagBits2::eNone)
+            .SetStages(vk::PipelineStageFlagBits2::eComputeShader, vk::PipelineStageFlagBits2::eTransfer)
+            .FinishBufferBarrier()
+        .AddBufferBarrier()
+            .SetBuffer(_drawCounts[frameIndex])
+            .SetAccess(vk::AccessFlagBits2::eNone, vk::AccessFlagBits2::eNone)
+            .SetStages(vk::PipelineStageFlagBits2::eDrawIndirect, vk::PipelineStageFlagBits2::eTransfer)
+            .FinishBufferBarrier()
+        .AddBufferBarrier()
+            .SetBuffer(_compactedCommands[frameIndex])
+            .SetAccess(vk::AccessFlagBits2::eNone, vk::AccessFlagBits2::eNone)
+            .SetStages(vk::PipelineStageFlagBits2::eDrawIndirect, vk::PipelineStageFlagBits2::eComputeShader)
+            .FinishBufferBarrier()
+        .AddBufferBarrier()
+            .SetBuffer(_visibleInstanceIndices[frameIndex])
+            .SetAccess(vk::AccessFlagBits2::eNone, vk::AccessFlagBits2::eNone)
+            .SetStages(vk::PipelineStageFlagBits2::eVertexShader, vk::PipelineStageFlagBits2::eComputeShader)
+            .FinishBufferBarrier()
+        .FinishBarriers();
 
     commandBuffer.FillBuffer(_meshInstanceCounts[frameIndex], 0);
     commandBuffer.FillBuffer(_drawCounts[frameIndex], 0);
@@ -487,6 +512,7 @@ void Renderer::ComputeDrawCommands(
     commandBuffer.SetBindSet(1, _perFrameBindSet[frameIndex]);
     cameraProvider->Bind(2, commandBuffer, frameIndex);
     commandBuffer.PushConstant(0, vk::ShaderStageFlagBits::eCompute, _numStaticInstances + _numDynamicInstances);
+    commandBuffer.PushConstant(sizeof(uint32_t), vk::ShaderStageFlagBits::eCompute, static_cast<uint32_t>(cullNearPlane ? 1 : 0));
     commandBuffer.Dispatch((_numStaticInstances + _numDynamicInstances + 63) / 64);
 
     commandBuffer.InsertBarriers()
@@ -548,9 +574,11 @@ void Renderer::DrawOpaque(
     directionalLightProvider->Bind(4, commandBuffer, frameIndex);
     commandBuffer.SetBindSet(5, _texturesSamplersBindSet);
 
-    for (uint32_t i = 0; i < _shaderPasses.size(); i++) {
+    for (uint32_t i = 0; i < _shaderToMaxMeshCount.size(); i++) {
         const auto& shaderPass = _shaderPasses[i];
-        if (shaderPass.isTransparent || shaderPass.materials.GetBuffer() == nullptr) continue;
+        if (shaderPass.isTransparent ||
+            shaderPass.materials.GetBuffer() == nullptr ||
+            _shaderToMaxMeshCount[i] == 0) continue;
 
         commandBuffer.SetGraphicsPipeline(shaderPass.pipeline);
         commandBuffer.SetBindSet(6, shaderPass.bindSet[frameIndex]);
@@ -584,9 +612,11 @@ void Renderer::DrawTransparent(
     directionalLightProvider->Bind(4, commandBuffer, frameIndex);
     commandBuffer.SetBindSet(5, _texturesSamplersBindSet);
 
-    for (uint32_t i = 0; i < _shaderPasses.size(); i++) {
+    for (uint32_t i = 0; i < _shaderToMaxMeshCount.size(); i++) {
         const auto& shaderPass = _shaderPasses[i];
-        if (!shaderPass.isTransparent || shaderPass.materials.GetBuffer() == nullptr) continue;
+        if (!shaderPass.isTransparent ||
+            shaderPass.materials.GetBuffer() == nullptr ||
+            _shaderToMaxMeshCount[i] == 0) continue;
 
         commandBuffer.SetGraphicsPipeline(shaderPass.pipeline);
         commandBuffer.SetBindSet(6, shaderPass.bindSet[frameIndex]);
@@ -616,9 +646,11 @@ void Renderer::DrawDepthOnly(
     commandBuffer.SetBindSet(1, _perFrameBindSet[frameIndex]);
     cameraProvider->Bind(2, commandBuffer, frameIndex);
 
-    for (uint32_t i = 0; i < _shaderPasses.size(); i++) {
+    for (uint32_t i = 0; i < _shaderToMaxMeshCount.size(); i++) {
         const auto& shaderPass = _shaderPasses[i];
-        if (shaderPass.isTransparent || shaderPass.materials.GetBuffer() == nullptr) continue;
+        if (shaderPass.isTransparent ||
+            shaderPass.materials.GetBuffer() == nullptr ||
+            _shaderToMaxMeshCount[i] == 0) continue;
 
         commandBuffer.DrawIndexedIndirectCount(
             _compactedCommands[frameIndex],
@@ -831,10 +863,12 @@ bool Renderer::_maybeResizeCompactedCommands(uint32_t frameIndex, dvk::Binder& b
         .SetBuffer(newBuffer)
         .FinishBuffer();
 
-    return false;
+    return true;
 }
 
 void Renderer::_computeMeshToInstanceIndexOffsets(uint32_t frameIndex) {
+    if (_meshToInstanceIndexOffsetsStaging.empty()) return;
+
     uint32_t offset = 0;
     for (size_t i = 0; i < _meshToMaxInstanceCount.size(); i++) {
         _meshToInstanceIndexOffsetsStaging[i] = offset;
@@ -845,6 +879,8 @@ void Renderer::_computeMeshToInstanceIndexOffsets(uint32_t frameIndex) {
 }
 
 void Renderer::_computeShaderToCommandIndexOffsets(uint32_t frameIndex) {
+    if (_shaderToCommandIndexOffsetsStaging.empty()) return;
+
     uint32_t offset = 0;
     for (size_t i = 0; i < _shaderToMaxMeshCount.size(); i++) {
         _shaderToCommandIndexOffsetsStaging[i] = offset;
@@ -857,12 +893,13 @@ void Renderer::_computeShaderToCommandIndexOffsets(uint32_t frameIndex) {
 void Renderer::_writeDynamicInstanceFrameData(uint32_t frameIndex) {
     if (_dynamicInstanceFrameDataStaging.empty()) return;
 
-    std::erase_if(_dynamicInstanceIndexToComponent, [](const std::weak_ptr<InstanceComponent>& component) {
-        return component.expired();
-    });
+    // std::erase_if(_dynamicInstanceIndexToComponent, [](const std::weak_ptr<InstanceComponent>& component) {
+    //     return component.expired();
+    // });
 
     for (DynamicFrameDataIndex frameDataIndex = 0; frameDataIndex < _dynamicInstanceIndexToComponent.size(); frameDataIndex++) {
         const auto& component = _dynamicInstanceIndexToComponent[frameDataIndex];
+        if (component.expired()) continue;
 
         glm::mat4 modelMat = component.lock()->GetNode()->GetMatrix();
 

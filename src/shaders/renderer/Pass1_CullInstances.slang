@@ -12,7 +12,11 @@
 
 [[vk::binding(0, 2)]] ConstantBuffer<CameraUniforms> Camera;
 
-[[vk::push_constant]] uint32_t NumInstances;
+struct PushConstants {
+    uint32_t numInstances;
+    uint32_t cullNearPlane;
+};
+[[vk::push_constant]] PushConstants Constants;
 
 struct BoundingSphere {
     float3 center;
@@ -33,10 +37,10 @@ void ExtractFrustumPlanes(float4x4 VP, out float4 planes[6]) {
     }
 }
 
-bool IsSphereVisible(BoundingSphere boundingSphere, float4 frustumPlanes[6]) {
-    // Check the sphere against all 6 frustum planes
+bool IsSphereVisible(BoundingSphere boundingSphere, float4 frustumPlanes[6], bool cullNearPlane) {
     [unroll]
     for (int i = 0; i < 6; ++i) {
+        if (i == 4 && !cullNearPlane) continue;
         float3 planeNormal = frustumPlanes[i].xyz;
         float planeDist = frustumPlanes[i].w;
 
@@ -69,7 +73,7 @@ BoundingSphere TransformSphere(float4x4 modelMatrix, float3 localCenter, float l
 [numthreads(64, 1, 1)]
 void CullInstances(uint32_t3 threadId: SV_DispatchThreadID) {
     uint32_t instanceIndex = threadId.x;
-    if (instanceIndex >= NumInstances) return;
+    if (instanceIndex >= Constants.numInstances) return;
 
     Instance instance = Instances[instanceIndex];
     InstanceFrameData instanceFrameData;
@@ -84,7 +88,7 @@ void CullInstances(uint32_t3 threadId: SV_DispatchThreadID) {
     ExtractFrustumPlanes(Camera.viewProjMat, planes);
 
     BoundingSphere boundingSphere = TransformSphere(instanceFrameData.modelMat, meshMetadata.boundingSphereCenter, meshMetadata.boundingSphereRadius);
-    if (!IsSphereVisible(boundingSphere, planes)) return;
+    if (!IsSphereVisible(boundingSphere, planes, Constants.cullNearPlane != 0)) return;
 
     uint32_t perMeshLocalInstanceIndex = MeshInstanceCounts[instance.meshIndex]++;
     uint32_t meshInstanceIndexOffset = MeshInstanceIndexOffsets[instance.meshIndex];

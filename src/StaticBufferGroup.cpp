@@ -12,8 +12,10 @@ SbAddr StaticBuffer::QueueUpload(const void* src, uint64_t size) {
     if (dstSpace == std::nullopt) {
         // get last allocated space
 
-        vk::DeviceSize lastAllocationEnd =
+        // vk::DeviceSize lastAllocationEnd =
     }
+
+    return 0;
 }
 
 void StaticBuffer::QueueFree(SbAddr addr, uint32_t frameIndex) {
