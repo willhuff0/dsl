@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Node.hpp"
-#include "Renderer.hpp"
+#include "renderer/Renderer.hpp"
 
 #include <string>
 

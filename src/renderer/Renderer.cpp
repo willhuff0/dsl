@@ -1,4 +1,4 @@
-#include <Renderer.hpp>
+#include <renderer/Renderer.hpp>
 
 #include "utils/Paths.hpp"
 #include "components/InstanceComponent.hpp"
@@ -15,15 +15,18 @@ void ShaderPass::SetNeedRebindMaterials() {
     }
 }
 
-Renderer::Renderer(BindingProvider* cameraProvider)
-    : _vertexArray(
+Renderer::Renderer(
+    BindingProvider* cameraProvider,
+    std::shared_ptr<IRaytracingScene> raytracingScene
+) : _raytracingScene(std::move(raytracingScene)),
+    _vertexArray(
         "[Mesh Renderer] Vertices",
-        vk::BufferUsageFlagBits::eVertexBuffer,
-        vk::PipelineStageFlagBits2::eVertexAttributeInput),
+        vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eAccelerationStructureBuildInputReadOnlyKHR | vk::BufferUsageFlagBits::eShaderDeviceAddress,
+        vk::PipelineStageFlagBits2::eVertexAttributeInput | vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR),
     _indexArray(
         "[Mesh Renderer] Indices",
-        vk::BufferUsageFlagBits::eIndexBuffer,
-        vk::PipelineStageFlagBits2::eIndexInput),
+        vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eAccelerationStructureBuildInputReadOnlyKHR | vk::BufferUsageFlagBits::eShaderDeviceAddress,
+        vk::PipelineStageFlagBits2::eIndexInput | vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR),
     _meshMetadata(
         "[Mesh Renderer] Mesh Metadata",
         vk::BufferUsageFlagBits::eStorageBuffer,
@@ -54,7 +57,7 @@ Renderer::Renderer(BindingProvider* cameraProvider)
         .SetLabel("[Mesh Renderer] Shader Pass")
         .AddEntry(0)
             .SetType(vk::DescriptorType::eStorageBuffer)
-            .SetStage(vk::ShaderStageFlagBits::eFragment)
+            .SetStage(vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute)
             .FinishEntry()
         .Build();
 
@@ -187,11 +190,12 @@ Renderer::Renderer(BindingProvider* cameraProvider)
         .SetLabel("[Mesh Renderer] Compute")
         .AddPushConstantRange()
             .SetStage(vk::ShaderStageFlagBits::eCompute)
-            .SetSize(2 * sizeof(uint32_t))
+            .SetSize(3 * sizeof(uint32_t))
             .FinishPushConstantRange()
         .AddBindSetLayout(_staticBindSetLayout)
         .AddBindSetLayout(_perFrameBindSetLayout)
         .AddBindSetLayout(cameraProvider->GetLayout())
+        .AddBindSetLayout(_raytracingScene->GetTLASGenBindSetLayout())
         .Build();
     _computePass1Watcher = ShaderHotReload::CreateAndWatch(RENDERER_COMPUTE_PASS1_SHADER_PATH, [this, computePipelineLayout](const auto& path) {
         auto computePass1Shader = dvk::Shader::LoadFile(GetDevice(), path, "[Mesh Renderer] Compute Pass 1");
@@ -355,6 +359,16 @@ MeshIndex Renderer::AddMesh(dvk::CommandBuffer& commandBuffer, uint32_t frameInd
     _shaderToMaxMeshCount[shader]++;
 
     _needRecomputeCommandIndexOffsets = true;
+
+    _raytracingScene->AddMesh(
+        _numMeshes,
+        meshMetadata.vertexOffset,
+        meshMetadata.firstIndex,
+        meshMetadata.indexCount,
+        static_cast<int32_t>(meshDesc.vertices.size()),
+        _shaderPasses.at(shader).isTransparent
+    );
+
     return _numMeshes++;
 }
 
@@ -463,14 +477,26 @@ void Renderer::UploadWorldState(dvk::CommandBuffer& commandBuffer, uint32_t fram
     _computeShaderToCommandIndexOffsets(frameIndex);
 
     _writeDynamicInstanceFrameData(frameIndex);
+
+    _raytracingScene->MaybeResizeInstanceBuffer(frameIndex, _numStaticInstances + _numDynamicInstances);
 }
 
 void Renderer::ComputeDrawCommands(
     dvk::CommandBuffer& commandBuffer,
     uint32_t frameIndex,
     BindingProvider* cameraProvider,
-    bool cullNearPlane
+    bool cullNearPlane,
+    bool enableAccelerationStructuresBuild
 ) {
+    enableAccelerationStructuresBuild = enableAccelerationStructuresBuild && _raytracingScene->WantsAccelerationStructures();
+    if (enableAccelerationStructuresBuild) {
+        _raytracingScene->BuildBLAS(
+            commandBuffer,
+            frameIndex,
+            _vertexArray.GetBuffer()->GetDeviceAddress(),
+            _indexArray.GetBuffer()->GetDeviceAddress());
+    }
+
     commandBuffer.BeginRegion("[Mesh Renderer] Compute Draw Commands", glm::vec4(0.6f, 0.4f, 0.4f, 1.0f));
 
     commandBuffer.InsertBarriers()
@@ -511,8 +537,11 @@ void Renderer::ComputeDrawCommands(
     commandBuffer.SetBindSet(0, _staticBindSet[frameIndex]);
     commandBuffer.SetBindSet(1, _perFrameBindSet[frameIndex]);
     cameraProvider->Bind(2, commandBuffer, frameIndex);
+    _raytracingScene->BindTLASGenSet(3, commandBuffer, frameIndex);
     commandBuffer.PushConstant(0, vk::ShaderStageFlagBits::eCompute, _numStaticInstances + _numDynamicInstances);
     commandBuffer.PushConstant(sizeof(uint32_t), vk::ShaderStageFlagBits::eCompute, static_cast<uint32_t>(cullNearPlane ? 1 : 0));
+    commandBuffer.PushConstant(sizeof(uint32_t) * 2, vk::ShaderStageFlagBits::eCompute, enableAccelerationStructuresBuild ? vk::True : vk::False);
+
     commandBuffer.Dispatch((_numStaticInstances + _numDynamicInstances + 63) / 64);
 
     commandBuffer.InsertBarriers()
@@ -551,6 +580,13 @@ void Renderer::ComputeDrawCommands(
         .FinishBarriers();
 
     commandBuffer.EndRegion();
+
+    if (enableAccelerationStructuresBuild) {
+        _raytracingScene->BuildTLAS(
+            commandBuffer,
+            frameIndex,
+            _numStaticInstances + _numDynamicInstances);
+    }
 }
 
 void Renderer::DrawOpaque(
@@ -675,6 +711,22 @@ dvk::BindSetLayout::Ref Renderer::GetShaderPassBindSetLayout() const {
 
 dvk::BindSetLayout::Ref Renderer::GetTexturesBindSetLayout() const {
     return _texturesBindSetLayout;
+}
+
+void Renderer::BindStaticBindSet(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) {
+    commandBuffer.SetBindSet(binding, _staticBindSet[frameIndex]);
+}
+
+void Renderer::BindPerFrameBindSet(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) {
+    commandBuffer.SetBindSet(binding, _perFrameBindSet[frameIndex]);
+}
+
+void Renderer::BindShaderPassBindSet(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) {
+    commandBuffer.SetBindSet(binding, _shaderPasses[0].bindSet[frameIndex]);
+}
+
+void Renderer::BindTexturesBindSet(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) {
+    commandBuffer.SetBindSet(binding, _texturesSamplersBindSet);
 }
 
 void Renderer::_setNeedRebindMeshMetadata() {

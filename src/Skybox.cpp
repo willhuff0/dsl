@@ -524,15 +524,15 @@ Skybox::Skybox(
         .SetLabel("Environment Bind Set Layout")
         .AddEntry(0)
             .SetType(vk::DescriptorType::eUniformBuffer)
-            .SetStage(vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment)
+            .SetStage(vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute)
             .FinishEntry()
         .AddEntry(1)
             .SetType(vk::DescriptorType::eSampler)
-            .SetStage(vk::ShaderStageFlagBits::eFragment)
+            .SetStage(vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute)
             .FinishEntry()
         .AddEntry(2)
             .SetType(vk::DescriptorType::eSampledImage)
-            .SetStage(vk::ShaderStageFlagBits::eFragment)
+            .SetStage(vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute)
             .FinishEntry(4)
         .Build();
 

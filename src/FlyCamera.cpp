@@ -127,6 +127,9 @@ void FlyCamera::UpdateUniforms(uint32_t frameIndex) {
 }
 
 glm::vec3 FlyCamera::GetPos() const { return pos; }
+glm::vec3 FlyCamera::GetForward() const { return forward; }
+glm::vec3 FlyCamera::GetRight() const { return right; }
+glm::vec3 FlyCamera::GetUp() const { return up; }
 glm::mat4 FlyCamera::GetProjMat() const { return projMat; }
 glm::mat4 FlyCamera::GetViewMat() const { return viewMat; }
 float FlyCamera::GetZNear() const { return Z_NEAR; }
@@ -184,7 +187,6 @@ void FlyCamera::tick() {
     if (glfwGetKey(window, GLFW_KEY_Z)) yaw = 90.0f;
     if (glfwGetKey(window, GLFW_KEY_Y)) pitch = 89.9f;
 
-    glm::vec3 forward;
     forward.x = std::cos(glm::radians(pitch)) * std::cos(glm::radians(yaw));
     forward.y = std::sin(glm::radians(pitch));
     forward.z = std::cos(glm::radians(pitch)) * std::sin(glm::radians(yaw));
@@ -192,8 +194,8 @@ void FlyCamera::tick() {
         forward = glm::normalize(forward);
     }
 
-    glm::vec3 right = glm::normalize(glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f)));
-    glm::vec3 up = glm::normalize(glm::cross(right, forward));
+    right = glm::normalize(glm::cross(forward, glm::vec3(0.0f, 1.0f, 0.0f)));
+    up = glm::normalize(glm::cross(right, forward));
 
     glm::vec3 moveDir = right * moveInput.x + forward * moveInput.z;
     if (glfwGetKey(window, GLFW_KEY_SPACE) || glfwGetKey(window, GLFW_KEY_E)) moveDir.y += 1.0f;

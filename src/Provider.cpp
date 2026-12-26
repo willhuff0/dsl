@@ -1,6 +1,7 @@
 #include "Provider.hpp"
 
-#include "Renderer.hpp"
+#include "renderer/Renderer.hpp"
+#include "renderer/raytracing/IRaytracingScene.hpp"
 #include "BindingProvider.hpp"
 
 #include <utility>
@@ -67,8 +68,8 @@ void SetupProvider(Platform* platform, dvk::Instance* instance, dvk::Device* dev
     debugTextureBindSet = dvk::BindSet::Create(GetDevice(), GetBindPool(), debugTextureBindSetLayout, "Debug Texture Blit");
 }
 
-void SetupRenderer(BindingProvider* cameraProvider) {
-    renderer.emplace(cameraProvider);
+void SetupRenderer(std::shared_ptr<IRaytracingScene> raytracingScene, BindingProvider* cameraProvider) {
+    renderer.emplace(cameraProvider, std::move(raytracingScene));
 }
 
 void FreeProvider() {

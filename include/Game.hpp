@@ -11,6 +11,8 @@
 #include "DirectionalLight.hpp"
 #include "Model.hpp"
 #include "Gui.hpp"
+#include "renderer/raytracing/HardwareRaytracingScene.hpp"
+#include "renderer/raytracing/PathTracer.hpp"
 
 #include <memory>
 #include <chrono>
@@ -45,7 +47,9 @@ private:
     std::unique_ptr<PostProcessing> postProcessing = nullptr;
     std::unique_ptr<Skybox> skybox = nullptr;
     std::unique_ptr<DirectionalLight> directionalLight = nullptr;
-    std::unique_ptr<Terrain> terrain = nullptr;
+    std::shared_ptr<HardwareRaytracingScene> raytracingScene = nullptr;
+    std::unique_ptr<PathTracer> pathTracer = nullptr;
+    // std::unique_ptr<Terrain> terrain = nullptr;
 
     std::unique_ptr<ModelLoader> modelLoader = nullptr;
     std::vector<std::unique_ptr<Model>> models;

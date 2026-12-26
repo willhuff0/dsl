@@ -9,6 +9,7 @@
 
 class Renderer;
 class BindingProvider;
+class IRaytracingScene;
 
 constexpr uint32_t FRAMES_IN_FLIGHT = 2;
 constexpr vk::Format SHADOW_DEPTH_FORMAT = vk::Format::eD32Sfloat;
@@ -19,7 +20,7 @@ void SetupProvider(
     dvk::Device* device,
     dvk::CommandEncoder* commandEncoder,
     vk::Format surfaceFormat);
-void SetupRenderer(BindingProvider* cameraProvider);
+void SetupRenderer(std::shared_ptr<IRaytracingScene> raytracingScene, BindingProvider* cameraProvider);
 void FreeProvider();
 
 Platform* GetPlatform();

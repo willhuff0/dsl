@@ -12,9 +12,13 @@
 
 [[vk::binding(0, 2)]] ConstantBuffer<CameraUniforms> Camera;
 
+[[vk::binding(0, 3)]] StructuredBuffer<uint64_t> MeshToBLASAddress;
+[[vk::binding(1, 3)]] RWStructuredBuffer<AccelerationStructureInstance, ScalarDataLayout> TLASInstances;
+
 struct PushConstants {
     uint32_t numInstances;
     uint32_t cullNearPlane;
+    bool generateTLAS;
 };
 [[vk::push_constant]] PushConstants Constants;
 
@@ -83,6 +87,15 @@ void CullInstances(uint32_t3 threadId: SV_DispatchThreadID) {
         instanceFrameData = StaticInstanceFrameDatas[instance.frameDataIndex];
     }
     MeshMetadata meshMetadata = MeshMetadatas[instance.meshIndex];
+
+    if (Constants.generateTLAS) {
+        TLASInstances[instanceIndex] = {
+            (float3x4)instanceFrameData.modelMat,
+            (instanceIndex & 0x00FFFFFFu) | (0b10000000 << 24),
+            0,
+            MeshToBLASAddress[instance.meshIndex]
+        };
+    }
 
     float4 planes[6];
     ExtractFrustumPlanes(Camera.viewProjMat, planes);

@@ -21,12 +21,14 @@ Game::Game(Platform* platform, Window::Ref window, dvk::Surface& surface, dvk::P
     postProcessing = std::make_unique<PostProcessing>();
     skybox = std::make_unique<Skybox>(Skybox::FromEquirectangularMap(&flyCamera, LoadHDRI(SKYBOX_HDRI_PATH)));
     directionalLight = std::make_unique<DirectionalLight>(&flyCamera);
-    SetupRenderer(&flyCamera);
-    terrain = std::make_unique<Terrain>(
-        &flyCamera,
-        skybox.get(),
-        directionalLight.get()
-    );
+    raytracingScene = std::make_shared<HardwareRaytracingScene>();
+    SetupRenderer(raytracingScene, &flyCamera);
+    pathTracer = std::make_unique<PathTracer>(skybox.get());
+    // terrain = std::make_unique<Terrain>(
+    //     &flyCamera,
+    //     skybox.get(),
+    //     directionalLight.get()
+    // );
     modelLoader = std::make_unique<ModelLoader>(
         &flyCamera,
         skybox.get(),
@@ -35,8 +37,8 @@ Game::Game(Platform* platform, Window::Ref window, dvk::Surface& surface, dvk::P
     GetCommandEncoder().ExecuteAndWait([&](dvk::CommandBuffer& commandBuffer) {
         // models.emplace_back(std::make_unique<Model>(Model::LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/AlphaBlendModeTest.glb")));
         models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/Bistro_Godot.glb")));
-        auto& model = models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/DamagedHelmet.glb", true)));
-        model->GetRoot()->EnterScene();
+        // auto& model = models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/DamagedHelmet.glb")));
+        // model->GetRoot()->EnterScene();
     });
     // models[0]->GetRoot()->SetLScale(glm::vec3(5.0f, 5.0f, 5.0f));
     // models[0]->GetRoot()->SetLPos(glm::vec3(0.0f, -5.0f, -100.0f));
@@ -67,24 +69,24 @@ void Game::MainLoop() {
     gui->BeginFrame();
     gui->DrawFpsOverlay();
 
-    terrain->Update(flyCamera.GetPos(), commandBuffer);
+    // terrain->Update(flyCamera.GetPos(), commandBuffer);
     GetRenderer().UploadWorldState(commandBuffer, frameIndex);
 
-    commandBuffer.BeginRegion("CSM Depth");
-    directionalLight->RegenerateLightSpaceMatrices(
-        frameIndex,
-        flyCamera.GetViewMat(),
-        flyCamera.GetZNear(),
-        flyCamera.GetZFar(),
-        flyCamera.GetFovRad(),
-        flyCamera.GetAspectRatio()
-    );
-    directionalLight->DrawShadowMap(commandBuffer, frameIndex);
-    commandBuffer.EndRegion();
+    // commandBuffer.BeginRegion("CSM Depth");
+    // directionalLight->RegenerateLightSpaceMatrices(
+    //     frameIndex,
+    //     flyCamera.GetViewMat(),
+    //     flyCamera.GetZNear(),
+    //     flyCamera.GetZFar(),
+    //     flyCamera.GetFovRad(),
+    //     flyCamera.GetAspectRatio()
+    // );
+    // directionalLight->DrawShadowMap(commandBuffer, frameIndex);
+    // commandBuffer.EndRegion();
 
     commandBuffer.BeginRegion("Main");
     flyCamera.UpdateUniforms(frameIndex);
-    GetRenderer().ComputeDrawCommands(commandBuffer, frameIndex, &flyCamera);
+    GetRenderer().ComputeDrawCommands(commandBuffer, frameIndex, &flyCamera, true, true);
 
     auto postProcessingInputRenderTextureView = postProcessing->GetPostProcessingInputTextureView();
 
@@ -107,31 +109,51 @@ void Game::MainLoop() {
             .FinishImageBarrier()
         .FinishBarriers();
 
-    commandBuffer.BeginRendering()
-        .SetRenderArea({0, 0}, presenter.GetExtent())
-        .AddColorAttachment()
-            .SetView(multisampleTextureView)
-            .EnableMultisample(postProcessingInputRenderTextureView)
-            .FinishAttachment()
-        .SetDepthAttachmentSimple(depthTextureView)
-        .FinishBeginRendering();
+    // commandBuffer.BeginRendering()
+    //     .SetRenderArea({0, 0}, presenter.GetExtent())
+    //     .AddColorAttachment()
+    //         .SetView(multisampleTextureView)
+    //         .EnableMultisample(postProcessingInputRenderTextureView)
+    //         .FinishAttachment()
+    //     .SetDepthAttachmentSimple(depthTextureView)
+    //     .FinishBeginRendering();
+    //
+    // commandBuffer.SetViewport(
+    //     {0.0f, static_cast<float>(presenter.GetExtent().height)},
+    //     {static_cast<float>(presenter.GetExtent().width), -static_cast<float>(presenter.GetExtent().height)});
+    // commandBuffer.SetScissor({0, 0}, presenter.GetExtent());
+    //
+    // GetRenderer().DrawOpaque(commandBuffer, frameIndex,
+    //     &flyCamera, skybox.get(), directionalLight.get());
+    // // terrain->Draw(window->getHandle(), commandBuffer, frameIndex,
+    // //     &flyCamera, skybox.get(), directionalLight.get());
+    // skybox->Draw(   commandBuffer, frameIndex,
+    //     &flyCamera);
+    // GetRenderer().DrawTransparent(commandBuffer, frameIndex,
+    //     &flyCamera, skybox.get(), directionalLight.get());
 
-    commandBuffer.SetViewport(
-        {0.0f, static_cast<float>(presenter.GetExtent().height)},
-        {static_cast<float>(presenter.GetExtent().width), -static_cast<float>(presenter.GetExtent().height)});
-    commandBuffer.SetScissor({0, 0}, presenter.GetExtent());
-
-    GetRenderer().DrawOpaque(commandBuffer, frameIndex,
-        &flyCamera, skybox.get(), directionalLight.get());
-    terrain->Draw(window->getHandle(), commandBuffer, frameIndex,
-        &flyCamera, skybox.get(), directionalLight.get());
-    skybox->Draw(   commandBuffer, frameIndex,
-        &flyCamera);
-    GetRenderer().DrawTransparent(commandBuffer, frameIndex,
-        &flyCamera, skybox.get(), directionalLight.get());
-
-    commandBuffer.EndRendering();
+    // commandBuffer.EndRendering();
     commandBuffer.EndRegion();
+
+    const float tanHalfFov = std::tan(flyCamera.GetFovRad() * 0.5f);
+
+    pathTracer->Render(
+        commandBuffer,
+        frameIndex,
+        skybox.get(),
+        postProcessingInputRenderTextureView->GetTexture(),
+        PathTracer::PushConstants {
+            .tlasAddress = raytracingScene->GetTLASAddress(frameIndex),
+            .cameraPos = flyCamera.GetPos(),
+            .frameIndex = frameIndex,
+            .cameraForward = flyCamera.GetForward(),
+            .maxBounces = 1,
+            .cameraRight = flyCamera.GetRight() * tanHalfFov * flyCamera.GetAspectRatio(),
+            .width = presenter.GetExtent().width,
+            .cameraUp = flyCamera.GetUp() * tanHalfFov,
+            .height = presenter.GetExtent().height,
+        }
+    );
 
     commandBuffer.BeginRegion("Post Processing");
     presenter.PrepareImageForRendering(commandBuffer, imageIndex);
@@ -186,4 +208,5 @@ void Game::regenerateRenderTextures() {
         .Build();
 
     postProcessing->ResizeRenderTexture(glm::ivec2(presenter.GetExtent().width, presenter.GetExtent().height));
+    pathTracer->ResizeRenderTexture(glm::ivec2(presenter.GetExtent().width, presenter.GetExtent().height));
 }

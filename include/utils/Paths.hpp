@@ -44,3 +44,5 @@
 #define MODEL_SHADER_PATH "/model/Model"
 
 #define GUI_FONT_PATH RESOURCE_BASEPATH "/fonts/RobotoMono.ttf"
+
+#define PATH_TRACER_SHADER_PATH "/path_tracing/PathTracing"

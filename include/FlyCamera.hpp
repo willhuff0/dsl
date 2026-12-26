@@ -26,6 +26,9 @@ public:
     void UpdateUniforms(uint32_t frameIndex);
 
     [[nodiscard]] glm::vec3 GetPos() const;
+    [[nodiscard]] glm::vec3 GetForward() const;
+    [[nodiscard]] glm::vec3 GetRight() const;
+    [[nodiscard]] glm::vec3 GetUp() const;
     [[nodiscard]] glm::mat4 GetProjMat() const;
     [[nodiscard]] glm::mat4 GetViewMat() const;
     [[nodiscard]] float GetZNear() const;
@@ -45,6 +48,10 @@ private:
     float yaw = -90.0f;
 
     float speed = 5.0f;
+
+    glm::vec3 forward;
+    glm::vec3 right;
+    glm::vec3 up;
 
     glm::mat4 projMat;
     glm::mat4 viewMat;

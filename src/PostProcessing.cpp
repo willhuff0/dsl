@@ -119,7 +119,7 @@ PostProcessing::PostProcessing() {
 
 void PostProcessing::ResizeRenderTexture(glm::uvec2 newSize) {
     auto renderTextureBuilder = dvk::Texture::Create(GetDevice())
-        .SetUsage(vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled)
+        .SetUsage(vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst)
         .SetFormat(GetRenderTextureFormat())
         .SetExtent({ newSize.x, newSize.y, 1 });
 
@@ -244,6 +244,7 @@ void PostProcessing::PostProcessingRenderPass(dvk::CommandBuffer& commandBuffer,
         commandBuffer.SetViewport(
             {0.0f, 0.0f},
             {static_cast<float>(surfaceExtent.width), static_cast<float>(surfaceExtent.height)});
+        commandBuffer.SetScissor({0, 0}, surfaceExtent);
         commandBuffer.SetGraphicsPipeline(colorCorrectionPipeline);
         commandBuffer.SetBindSet(0, inputBindSet);
         commandBuffer.Draw(6);

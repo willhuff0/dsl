@@ -245,6 +245,7 @@ float4 FragmentMain(
     // float3 specularIBL = prefilteredColor * (F_IBL * envBRDF.x + envBRDF.y);
 
     float3 ambient = (kD_IBL * diffuseIBL + specularIBL) * AMBIENT_INTENSITY;
+    ambient = float3(0.0);
 
     float ao = 1.0;
     if (material.occlusionTexture != NULL_INDEX) {

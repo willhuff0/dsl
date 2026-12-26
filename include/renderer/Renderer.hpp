@@ -4,6 +4,8 @@
 #include "ShaderHotReload.hpp"
 #include "Provider.hpp"
 #include "BindingProvider.hpp"
+#include "renderer/MeshDesc.hpp"
+#include "renderer/raytracing/IRaytracingScene.hpp"
 
 #include <dvk/dvk.hpp>
 
@@ -23,14 +25,6 @@ using InstanceIndex = uint32_t;
 using DynamicFrameDataIndex = uint32_t;
 
 static constexpr uint32_t NULL_INDEX = 0xFFFFFFFF;
-
-struct VertexDesc {
-    glm::vec3 position;
-    glm::vec3 normal;
-    glm::vec4 tangent;
-    glm::vec2 uv0;
-    glm::vec2 uv1;
-};
 
 constexpr auto RENDERER_VERTEX_BINDINGS = {
     vk::VertexInputBindingDescription {
@@ -70,14 +64,6 @@ constexpr auto RENDERER_VERTEX_ATTRIBUTES = {
         .format = vk::Format::eR32G32Sfloat,
         .offset = offsetof(VertexDesc, uv1),
     },
-};
-
-struct MeshDesc {
-    std::vector<uint32_t> indices;
-    std::vector<VertexDesc> vertices;
-
-    glm::vec3 boundingSphereCenter;
-    float boundingSphereRadius;
 };
 
 struct MeshMetadata {
@@ -126,7 +112,10 @@ struct ShaderPass {
 
 class Renderer {
 public:
-    Renderer(BindingProvider* cameraProvider);
+    Renderer(
+        BindingProvider* cameraProvider,
+        std::shared_ptr<IRaytracingScene> raytracingScene
+    );
 
     ShaderIndex AddShader(const dvk::GraphicsPipeline::Ref& pipeline, bool isTransparent = false, const std::string& name = "");
     void SetShaderPipeline(uint32_t frameIndex, ShaderIndex shader, const dvk::GraphicsPipeline::Ref& pipeline);
@@ -143,7 +132,8 @@ public:
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
         BindingProvider* cameraProvider,
-        bool cullNearPlane = true);
+        bool cullNearPlane = true,
+        bool enableAccelerationStructuresBuild = false);
     void DrawOpaque(
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
@@ -166,8 +156,14 @@ public:
     [[nodiscard]] dvk::BindSetLayout::Ref GetPerFrameBindSetLayout() const;
     [[nodiscard]] dvk::BindSetLayout::Ref GetShaderPassBindSetLayout() const;
     [[nodiscard]] dvk::BindSetLayout::Ref GetTexturesBindSetLayout() const;
+    void BindStaticBindSet(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex);
+    void BindPerFrameBindSet(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex);
+    void BindShaderPassBindSet(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex);
+    void BindTexturesBindSet(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex);
 
 private:
+    std::shared_ptr<IRaytracingScene> _raytracingScene;
+
     dvk::BindPool::Ref _bindPool;
 
     dvk::BindSetLayout::Ref _staticBindSetLayout;

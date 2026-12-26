@@ -36,3 +36,10 @@ struct VertexInput {
     float2 uv0;
     float2 uv1;
 };
+
+struct AccelerationStructureInstance {
+    row_major float3x4 transform;
+    uint32_t instanceCustomIndexAndMask;
+    uint32_t instanceSbtOffsetAndFlags;
+    uint64_t accelerationStructureReference;
+};

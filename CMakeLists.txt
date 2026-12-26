@@ -49,12 +49,14 @@ target_sources(dsl
         src/utils/InputStream.cpp
         src/utils/GrowingBuffer.cpp
         src/components/InstanceComponent.cpp
-        src/Renderer.cpp
+        src/renderer/Renderer.cpp
         src/Model.cpp
         src/Gui.cpp
         src/DirectionalLight.cpp
         src/CascadedShadowMap.cpp
-        src/StaticBufferGroup.cpp
+        src/renderer/raytracing/HardwareRaytracingScene.cpp
+        src/renderer/raytracing/AccelerationStructureArray.cpp
+        src/renderer/raytracing/PathTracer.cpp
     PUBLIC
     FILE_SET HEADERS
     BASE_DIRS include
@@ -82,13 +84,17 @@ target_sources(dsl
         include/utils/Serialization.hpp
         include/utils/GrowingBuffer.hpp
         include/components/InstanceComponent.hpp
-        include/Renderer.hpp
+        include/renderer/Renderer.hpp
         include/Model.hpp
         include/Gui.hpp
         include/DirectionalLight.hpp
         include/CascadedShadowMap.hpp
         include/BindingProvider.hpp
-        include/StaticBufferGroup.hpp
+        include/renderer/MeshDesc.hpp
+        include/renderer/raytracing/IRaytracingScene.hpp
+        include/renderer/raytracing/HardwareRaytracingScene.hpp
+        include/renderer/raytracing/AccelerationStructureArray.hpp
+        include/renderer/raytracing/PathTracer.hpp
 )
 
 target_include_directories(dsl

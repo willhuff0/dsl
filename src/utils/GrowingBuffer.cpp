@@ -30,20 +30,22 @@ bool GrowingBuffer::Push(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex,
         didResize = true;
     }
 
-    auto staging = dvk::Buffer::CreateStagingBuffer(GetDevice(), dsize);
-    staging->CopyToAndFlush(src, 0, dsize);
-    commandBuffer
-        .CopyBuffer(staging, buffer)
-            .AddRegion(0, size, dsize)
-            .FinishBufferCopy()
-        .InsertBarriers()
-            .AddBufferBarrier()
-                .SetBuffer(buffer)
-                .SetStages(vk::PipelineStageFlagBits2::eTransfer, stages)
-                .SetAccess(vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eMemoryRead)
-                .FinishBufferBarrier()
-            .FinishBarriers();
-    GetCommandEncoder().DropRefOnceNotInUse(frameIndex, staging);
+    if (src != nullptr) {
+        auto staging = dvk::Buffer::CreateStagingBuffer(GetDevice(), dsize);
+        staging->CopyToAndFlush(src, 0, dsize);
+        commandBuffer
+            .CopyBuffer(staging, buffer)
+                .AddRegion(0, size, dsize)
+                .FinishBufferCopy()
+            .InsertBarriers()
+                .AddBufferBarrier()
+                    .SetBuffer(buffer)
+                    .SetStages(vk::PipelineStageFlagBits2::eTransfer, stages)
+                    .SetAccess(vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eMemoryRead)
+                    .FinishBufferBarrier()
+                .FinishBarriers();
+        GetCommandEncoder().DropRefOnceNotInUse(frameIndex, staging);
+    }
 
     size += dsize;
     return didResize;

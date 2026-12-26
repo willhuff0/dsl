@@ -1,3 +1,5 @@
+#include "../Camera.slang"
+
 struct PostProcessingUniforms
 {
     float bloomThreshold;
