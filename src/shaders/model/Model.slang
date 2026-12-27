@@ -150,6 +150,10 @@ float3x3 getTangentFrame(float3 normal, float3 position, float2 uv) {
     return float3x3(tangent, bitangent, normal);
 }
 
+float4 sampleTexture(uint32_t textureIndex, float2 uv) {
+    return Textures[NonUniformResourceIndex(textureIndex)].Sample(Samplers[0], uv);
+}
+
 [shader("fragment")]
 float4 FragmentMain(
     VertexOutput input,
@@ -159,8 +163,7 @@ float4 FragmentMain(
 
     float4 baseColor = material.baseColorFactor;
     if (material.baseColorTexture != NULL_INDEX) {
-        float4 baseColorTex = Textures[material.baseColorTexture].Sample(Samplers[0], getUV(input, material.baseColorUvIndex));
-        baseColor *= baseColorTex;
+        baseColor *= sampleTexture(material.baseColorTexture, getUV(input, material.baseColorUvIndex));
     }
 
     if (IS_TRANSPARENT) {
@@ -177,14 +180,12 @@ float4 FragmentMain(
 
     float metallic = material.metallicFactor;
     if (material.metallicTexture != NULL_INDEX) {
-        float4 metallicTex = Textures[material.metallicTexture].Sample(Samplers[0], getUV(input, material.metallicUvIndex));
-        metallic *= metallicTex.b;
+        metallic *= sampleTexture(material.metallicTexture, getUV(input, material.metallicUvIndex)).b;
     }
 
     float roughness = material.roughnessFactor;
     if (material.roughnessTexture != NULL_INDEX) {
-        float4 roughnessTex = Textures[material.roughnessTexture].Sample(Samplers[0], getUV(input, material.roughnessUvIndex));
-        roughness *= roughnessTex.g;
+        roughness *= sampleTexture(material.roughnessTexture, getUV(input, material.roughnessUvIndex)).g;
     }
 
     float3 N = normalize(input.normal);
@@ -204,7 +205,7 @@ float4 FragmentMain(
             tbn = getTangentFrame(N, input.position, normalUV);
         }
 
-        float3 nTex = Textures[material.normalTexture].Sample(Samplers[0], normalUV).rgb * 2.0 - 1.0;
+        float3 nTex = sampleTexture(material.normalTexture, normalUV).rgb * 2.0 - 1.0;
         nTex = normalize(float3(nTex.xy * material.normalScale, nTex.z));
         N = normalize(mul(nTex, tbn));
     }
@@ -245,18 +246,17 @@ float4 FragmentMain(
     // float3 specularIBL = prefilteredColor * (F_IBL * envBRDF.x + envBRDF.y);
 
     float3 ambient = (kD_IBL * diffuseIBL + specularIBL) * AMBIENT_INTENSITY;
-    ambient = float3(0.0);
+    // ambient = float3(0.0);
 
     float ao = 1.0;
     if (material.occlusionTexture != NULL_INDEX) {
-        ao = Textures[material.occlusionTexture].Sample(Samplers[0], getUV(input, material.occlusionUvIndex)).r;
+        ao = sampleTexture(material.occlusionTexture, getUV(input, material.occlusionUvIndex)).r;
         ao = 1.0 + material.occlusionStrength * (ao - 1.0);
     }
 
     float3 emissive = material.emissiveFactor;
     if (material.emissiveTexture != NULL_INDEX) {
-        float3 eTex = Textures[material.emissiveTexture].Sample(Samplers[0], getUV(input, material.emissiveUvIndex)).rgb;
-        emissive *= eTex;
+        emissive *= sampleTexture(material.emissiveTexture, getUV(input, material.emissiveUvIndex)).rgb;
     }
 
     float3 shadow = CalculateDirectionalLightShadow(

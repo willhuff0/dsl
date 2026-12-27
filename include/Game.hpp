@@ -53,4 +53,7 @@ private:
 
     std::unique_ptr<ModelLoader> modelLoader = nullptr;
     std::vector<std::unique_ptr<Model>> models;
+
+    bool enablePathTracer = false;
+    bool enablePathTracerInputToggle = false;
 };

@@ -12,12 +12,11 @@
 
 [[vk::binding(0, 2)]] ConstantBuffer<CameraUniforms> Camera;
 
-[[vk::binding(0, 3)]] StructuredBuffer<uint64_t> MeshToBLASAddress;
-[[vk::binding(1, 3)]] RWStructuredBuffer<AccelerationStructureInstance, ScalarDataLayout> TLASInstances;
-
 struct PushConstants {
     uint32_t numInstances;
-    uint32_t cullNearPlane;
+    bool cullNearPlane;
+    uint64_t* meshToBLASAddress;
+    AccelerationStructureInstance* TLASInstances;
     bool generateTLAS;
 };
 [[vk::push_constant]] PushConstants Constants;
@@ -89,11 +88,11 @@ void CullInstances(uint32_t3 threadId: SV_DispatchThreadID) {
     MeshMetadata meshMetadata = MeshMetadatas[instance.meshIndex];
 
     if (Constants.generateTLAS) {
-        TLASInstances[instanceIndex] = {
+        Constants.TLASInstances[instanceIndex] = {
             (float3x4)instanceFrameData.modelMat,
             (instanceIndex & 0x00FFFFFFu) | (0b10000000 << 24),
             0,
-            MeshToBLASAddress[instance.meshIndex]
+            Constants.meshToBLASAddress[instance.meshIndex]
         };
     }
 
@@ -101,7 +100,7 @@ void CullInstances(uint32_t3 threadId: SV_DispatchThreadID) {
     ExtractFrustumPlanes(Camera.viewProjMat, planes);
 
     BoundingSphere boundingSphere = TransformSphere(instanceFrameData.modelMat, meshMetadata.boundingSphereCenter, meshMetadata.boundingSphereRadius);
-    if (!IsSphereVisible(boundingSphere, planes, Constants.cullNearPlane != 0)) return;
+    if (!IsSphereVisible(boundingSphere, planes, Constants.cullNearPlane)) return;
 
     uint32_t perMeshLocalInstanceIndex = MeshInstanceCounts[instance.meshIndex]++;
     uint32_t meshInstanceIndexOffset = MeshInstanceIndexOffsets[instance.meshIndex];

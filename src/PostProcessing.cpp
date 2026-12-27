@@ -35,8 +35,7 @@ PostProcessing::PostProcessing() {
         .SetLabel("Post Processing Uniform Buffer")
         .SetUsage(vk::BufferUsageFlagBits::eUniformBuffer)
         .SetSize(sizeof(PostProcessingUniforms))
-        .AllowRandomAccess()
-        .EnablePersistentMapping()
+        .EnableCopyToAndFlush()
         .Build();
 
     PostProcessingUniforms uniforms {

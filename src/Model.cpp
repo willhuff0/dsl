@@ -340,6 +340,7 @@ static std::pair<MaterialIndex, ShaderIndex> loadMaterial(
         alphaCutoff = 2.0f;
     } else if (alphaMode == "BLEND") {
         isTransparent = true;
+        alphaCutoff = -1.0f;
     }
 
     auto baseColor = loadMaterialTexture(context, "[Model] Base Color " + std::to_string(aiMaterialIndex), aiTextureType_BASE_COLOR, material, 0, Data::Image::ColorSpace::SRGB);
@@ -462,6 +463,10 @@ static std::pair<MeshIndex, MaterialIndex> loadMesh(
     float radius = std::sqrt(aabbExtent.x * aabbExtent.x + aabbExtent.y * aabbExtent.y + aabbExtent.z * aabbExtent.z);
     desc.boundingSphereCenter = aabbCenter;
     desc.boundingSphereRadius = radius;
+
+    aiString alphaMode;
+    context.scene->mMaterials[mesh->mMaterialIndex]->Get(AI_MATKEY_GLTF_ALPHAMODE, alphaMode);
+    desc.isOpaque = std::string(alphaMode.C_Str()) == "OPAQUE";
 
     MeshIndex rendererMeshIndex = GetRenderer().AddMesh(context.commandBuffer, context.frameIndex, rendererShaderIndex, desc);
     context.meshes.emplace(aiMeshIndex, rendererMeshIndex);

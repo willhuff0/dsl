@@ -15,7 +15,7 @@ public:
     vk::DeviceAddress Allocate(vk::DeviceSize minSpace);
 
     bool FlushMeshToAsAddressBuffer(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex);
-    [[nodiscard]] const dvk::Buffer::Ref& GetMeshToAsAddressBuffer(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex);
+    [[nodiscard]] vk::DeviceAddress GetMeshToAsAddressBufferAddress(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex);
 
 private:
     std::string _label;

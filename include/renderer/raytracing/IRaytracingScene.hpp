@@ -20,11 +20,8 @@ public:
 
     virtual void MaybeResizeInstanceBuffer(uint32_t frameIndex, uint32_t instanceCount) = 0;
 
-    virtual dvk::BindSetLayout::Ref GetTLASGenBindSetLayout() = 0;
-    virtual void BindTLASGenSet(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) = 0;
-
-    virtual dvk::BindSetLayout::Ref GetBindSetLayout() = 0;
-    virtual void Bind(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) = 0;
+    virtual vk::DeviceAddress GetMeshToBLASAddressAddress(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) = 0;
+    virtual vk::DeviceAddress GetTLASInstancesAddress(uint32_t frameIndex) = 0;
 
     virtual vk::DeviceAddress GetTLASAddress(uint32_t frameIndex) = 0;
 

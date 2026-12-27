@@ -112,6 +112,14 @@ struct ShaderPass {
 
 class Renderer {
 public:
+    struct PushConstants {
+        uint32_t numInstances;
+        vk::Bool32 cullNearPlane;
+        vk::DeviceAddress meshToBLASAddress;
+        vk::DeviceAddress TLASInstances;
+        vk::Bool32 generateTLAS;
+    };
+
     Renderer(
         BindingProvider* cameraProvider,
         std::shared_ptr<IRaytracingScene> raytracingScene
@@ -151,6 +159,10 @@ public:
         uint32_t frameIndex,
         BindingProvider* cameraProvider,
         bool forShadows);
+
+    [[nodiscard]] vk::DeviceAddress GetVerticesAddress() const;
+    [[nodiscard]] vk::DeviceAddress GetIndicesAddress() const;
+    [[nodiscard]] vk::DeviceAddress GetShaderToMaterialAddressesAddress(uint32_t frameIndex) const;
 
     [[nodiscard]] dvk::BindSetLayout::Ref GetStaticBindSetLayout() const;
     [[nodiscard]] dvk::BindSetLayout::Ref GetPerFrameBindSetLayout() const;
@@ -217,6 +229,7 @@ private:
     std::vector<dvk::TextureView::Ref> _textures;
     std::vector<dvk::Sampler::Ref> _samplers;
     std::vector<ShaderPass> _shaderPasses;
+    dvk::Buffer::Refs<FRAMES_IN_FLIGHT> _shaderToMaterialsAddress;
     uint32_t _numOpaqueShaderPasses = 0;
     uint32_t _numTransparentShaderPasses = 0;
 

@@ -17,25 +17,6 @@ HardwareRaytracingScene::HardwareRaytracingScene()
     GetDevice().GetPhysicalDevice().getProperties2(&structureChain.get<vk::PhysicalDeviceProperties2>());
 
     _deviceAccelStructProperties = structureChain.get<vk::PhysicalDeviceAccelerationStructurePropertiesKHR>();
-
-    _tlasGenBindSetLayout = dvk::BindSetLayout::Create(GetDevice())
-        .SetLabel("[Raytracing] TLAS Gen Bind Set Layout")
-        .AddEntry(0)
-            .SetType(vk::DescriptorType::eStorageBuffer)
-            .SetStage(vk::ShaderStageFlagBits::eCompute)
-            .FinishEntry(2)
-        .Build();
-    _tlasGenBindSet = dvk::BindSet::Create<FRAMES_IN_FLIGHT>(GetDevice(), GetBindPool(), _tlasGenBindSetLayout, "[Raytracing] TLAS Gen Bind Set");
-    _needRebindIndexToBlasAddress.fill(true);
-
-    // _tlasBindSetLayout = dvk::BindSetLayout::Create(GetDevice())
-    //     .SetLabel("[Raytracing] Scene Bind Set Layout")
-    //     .AddEntry(0)
-    //         .SetType(vk::DescriptorType::eAccelerationStructureKHR)
-    //         .SetStage(vk::ShaderStageFlagBits::eCompute | vk::ShaderStageFlagBits::eFragment)
-    //         .FinishEntry()
-    //     .Build();
-    // _tlasBindSet = dvk::BindSet::Create<FRAMES_IN_FLIGHT>(GetDevice(), GetBindPool(), _tlasBindSetLayout, "[Raytracing] Scene Bind Set");
 }
 
 bool HardwareRaytracingScene::WantsAccelerationStructures() {
@@ -84,39 +65,15 @@ void HardwareRaytracingScene::MaybeResizeInstanceBuffer(uint32_t frameIndex, uin
             .SetSize(capacity)
             .Build();
         _tlasInstancesAddress[frameIndex] = _tlasInstances[frameIndex]->GetDeviceAddress();
-
-        dvk::Binder()
-            .BindBuffer(1)
-                .SetBuffer(_tlasInstances[frameIndex])
-                .SetBufferType(vk::DescriptorType::eStorageBuffer)
-                .FinishBuffer()
-            .Update(_tlasGenBindSet[frameIndex]);
     }
 }
 
-dvk::BindSetLayout::Ref HardwareRaytracingScene::GetTLASGenBindSetLayout() {
-    return _tlasGenBindSetLayout;
+vk::DeviceAddress HardwareRaytracingScene::GetMeshToBLASAddressAddress(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) {
+    return _blasArray.GetMeshToAsAddressBufferAddress(commandBuffer, frameIndex);
 }
 
-void HardwareRaytracingScene::BindTLASGenSet(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) {
-    if (_needRebindIndexToBlasAddress[frameIndex]) {
-        _needRebindIndexToBlasAddress[frameIndex] = false;
-        dvk::Binder()
-            .BindBuffer(0)
-                .SetBuffer(_blasArray.GetMeshToAsAddressBuffer(commandBuffer, frameIndex))
-                .SetBufferType(vk::DescriptorType::eStorageBuffer)
-                .FinishBuffer()
-            .Update(_tlasGenBindSet[frameIndex]);
-    }
-
-    commandBuffer.SetBindSet(binding, _tlasGenBindSet[frameIndex]);
-}
-
-dvk::BindSetLayout::Ref HardwareRaytracingScene::GetBindSetLayout() {
-    return _tlasBindSetLayout;
-}
-
-void HardwareRaytracingScene::Bind(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) {
+vk::DeviceAddress HardwareRaytracingScene::GetTLASInstancesAddress(uint32_t frameIndex) {
+    return _tlasInstancesAddress[frameIndex];
 }
 
 vk::DeviceAddress HardwareRaytracingScene::GetTLASAddress(uint32_t frameIndex) {
@@ -156,7 +113,7 @@ void HardwareRaytracingScene::BuildBLAS(
                 .indexData = indexBufferAddress + addMeshRequest.indexOffset * sizeof(uint32_t),
                 .transformData = nullptr,
             },
-            .flags = addMeshRequest.isTransparent ? vk::GeometryFlagsKHR() : vk::GeometryFlagBitsKHR::eOpaque,
+            .flags = addMeshRequest.isTransparent ? vk::GeometryFlagBitsKHR::eNoDuplicateAnyHitInvocation : vk::GeometryFlagBitsKHR::eOpaque,
         };
         vk::AccelerationStructureBuildGeometryInfoKHR buildGeometryInfo {
             .type = vk::AccelerationStructureTypeKHR::eBottomLevel,
@@ -203,9 +160,7 @@ void HardwareRaytracingScene::BuildBLAS(
         };
     }
 
-    if (_blasArray.FlushMeshToAsAddressBuffer(commandBuffer, frameIndex)) {
-        _needRebindIndexToBlasAddress.fill(true);
-    }
+    _blasArray.FlushMeshToAsAddressBuffer(commandBuffer, frameIndex);
 
     _maybeResizeScratchBuffer(frameIndex, minScratchSize);
     for (auto& geometryInfo : geometryInfos) {

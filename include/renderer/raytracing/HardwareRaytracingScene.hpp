@@ -42,11 +42,8 @@ public:
 
     void MaybeResizeInstanceBuffer(uint32_t frameIndex, uint32_t numInstances) override;
 
-    dvk::BindSetLayout::Ref GetTLASGenBindSetLayout() override;
-    void BindTLASGenSet(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) override;
-
-    dvk::BindSetLayout::Ref GetBindSetLayout() override;
-    void Bind(uint32_t binding, dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) override;
+    vk::DeviceAddress GetMeshToBLASAddressAddress(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) override;
+    vk::DeviceAddress GetTLASInstancesAddress(uint32_t frameIndex) override;
 
     vk::DeviceAddress GetTLASAddress(uint32_t frameIndex) override;
 
@@ -65,20 +62,15 @@ private:
     vk::PhysicalDeviceAccelerationStructurePropertiesKHR _deviceAccelStructProperties;
 
     AccelerationStructureArray _blasArray;
-    std::array<bool, FRAMES_IN_FLIGHT> _needRebindIndexToBlasAddress{};
     std::unordered_map<uint32_t, vk::raii::AccelerationStructureKHR> _meshToBlas;
 
     dvk::Buffer::Refs<FRAMES_IN_FLIGHT> _tlasBuffer;
     std::array<vk::DeviceAddress, FRAMES_IN_FLIGHT> _tlasAddress {};
     std::array<vk::raii::AccelerationStructureKHR, FRAMES_IN_FLIGHT> _tlas =
         makeNullRaiiArray<vk::raii::AccelerationStructureKHR, FRAMES_IN_FLIGHT>();
-    dvk::BindSetLayout::Ref _tlasBindSetLayout;
-    dvk::BindSet::Refs<FRAMES_IN_FLIGHT> _tlasBindSet;
 
     dvk::Buffer::Refs<FRAMES_IN_FLIGHT> _tlasInstances;
     std::array<vk::DeviceAddress, FRAMES_IN_FLIGHT> _tlasInstancesAddress {};
-    dvk::BindSetLayout::Ref _tlasGenBindSetLayout;
-    dvk::BindSet::Refs<FRAMES_IN_FLIGHT> _tlasGenBindSet;
 
     dvk::Buffer::Refs<FRAMES_IN_FLIGHT> _scratchBuffer;
     std::array<vk::DeviceAddress, FRAMES_IN_FLIGHT> _scratchBufferAddress {};

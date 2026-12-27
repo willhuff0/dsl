@@ -53,6 +53,15 @@ void Game::MainLoop() {
     // Tick
     flyCamera.Tick();
 
+    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_P)) {
+        if (!enablePathTracerInputToggle) {
+            enablePathTracer = !enablePathTracer;
+            enablePathTracerInputToggle = true;
+        }
+    } else {
+        enablePathTracerInputToggle = false;
+    }
+
     // Draw
     auto& onSurfaceReadySemaphore = GetCommandEncoder().WaitForNextFrame();
     auto [result, imageIndex, surfaceImageView, onRenderFinishedSemaphore] = presenter.GetNextImage(onSurfaceReadySemaphore);
@@ -72,88 +81,93 @@ void Game::MainLoop() {
     // terrain->Update(flyCamera.GetPos(), commandBuffer);
     GetRenderer().UploadWorldState(commandBuffer, frameIndex);
 
-    // commandBuffer.BeginRegion("CSM Depth");
-    // directionalLight->RegenerateLightSpaceMatrices(
-    //     frameIndex,
-    //     flyCamera.GetViewMat(),
-    //     flyCamera.GetZNear(),
-    //     flyCamera.GetZFar(),
-    //     flyCamera.GetFovRad(),
-    //     flyCamera.GetAspectRatio()
-    // );
-    // directionalLight->DrawShadowMap(commandBuffer, frameIndex);
-    // commandBuffer.EndRegion();
+    if (!enablePathTracer) {
+        commandBuffer.BeginRegion("CSM Depth");
+        directionalLight->RegenerateLightSpaceMatrices(
+            frameIndex,
+            flyCamera.GetViewMat(),
+            flyCamera.GetZNear(),
+            flyCamera.GetZFar(),
+            flyCamera.GetFovRad(),
+            flyCamera.GetAspectRatio()
+        );
+        directionalLight->DrawShadowMap(commandBuffer, frameIndex);
+        commandBuffer.EndRegion();
+    }
 
     commandBuffer.BeginRegion("Main");
     flyCamera.UpdateUniforms(frameIndex);
-    GetRenderer().ComputeDrawCommands(commandBuffer, frameIndex, &flyCamera, true, true);
+    GetRenderer().ComputeDrawCommands(commandBuffer, frameIndex, &flyCamera, true, enablePathTracer);
 
     auto postProcessingInputRenderTextureView = postProcessing->GetPostProcessingInputTextureView();
 
-    commandBuffer.InsertBarriers()
-        .AddImageBarrier()
-            .SetImage(multisampleTextureView->GetTexture())
-            .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal)
-            .InferStagesAndAccess()
-            .FinishImageBarrier()
-        .AddImageBarrier()
-            .SetImage(postProcessingInputRenderTextureView->GetTexture())
-            .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal)
-            .InferStagesAndAccess()
-            .FinishImageBarrier()
-        .AddImageBarrier()
-            .SetImage(depthTextureView->GetTexture())
-            .SetAspect(vk::ImageAspectFlagBits::eDepth)
-            .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eDepthAttachmentOptimal)
-            .InferStagesAndAccess()
-            .FinishImageBarrier()
-        .FinishBarriers();
+    if (enablePathTracer) {
+        const float tanHalfFov = std::tan(flyCamera.GetFovRad() * 0.5f);
+        pathTracer->Render(
+            commandBuffer,
+            frameIndex,
+            skybox.get(),
+            postProcessingInputRenderTextureView->GetTexture(),
+            PathTracer::PushConstants {
+                .tlasAddress = raytracingScene->GetTLASAddress(frameIndex),
+                .verticesAddress = GetRenderer().GetVerticesAddress(),
+                .cameraPos = flyCamera.GetPos(),
+                .cameraForward = flyCamera.GetForward(),
+                .maxBounces = 4,
+                .cameraRight = flyCamera.GetRight() * tanHalfFov * flyCamera.GetAspectRatio(),
+                .width = presenter.GetExtent().width,
+                .cameraUp = flyCamera.GetUp() * tanHalfFov,
+                .height = presenter.GetExtent().height,
+                .indicesAddress = GetRenderer().GetIndicesAddress(),
+                .shaderToMaterialAddressesAddress = GetRenderer().GetShaderToMaterialAddressesAddress(frameIndex),
+            }
+        );
+    } else {
+        commandBuffer.InsertBarriers()
+            .AddImageBarrier()
+                .SetImage(multisampleTextureView->GetTexture())
+                .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal)
+                .InferStagesAndAccess()
+                .FinishImageBarrier()
+            .AddImageBarrier()
+                .SetImage(postProcessingInputRenderTextureView->GetTexture())
+                .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal)
+                .InferStagesAndAccess()
+                .FinishImageBarrier()
+            .AddImageBarrier()
+                .SetImage(depthTextureView->GetTexture())
+                .SetAspect(vk::ImageAspectFlagBits::eDepth)
+                .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eDepthAttachmentOptimal)
+                .InferStagesAndAccess()
+                .FinishImageBarrier()
+            .FinishBarriers();
 
-    // commandBuffer.BeginRendering()
-    //     .SetRenderArea({0, 0}, presenter.GetExtent())
-    //     .AddColorAttachment()
-    //         .SetView(multisampleTextureView)
-    //         .EnableMultisample(postProcessingInputRenderTextureView)
-    //         .FinishAttachment()
-    //     .SetDepthAttachmentSimple(depthTextureView)
-    //     .FinishBeginRendering();
-    //
-    // commandBuffer.SetViewport(
-    //     {0.0f, static_cast<float>(presenter.GetExtent().height)},
-    //     {static_cast<float>(presenter.GetExtent().width), -static_cast<float>(presenter.GetExtent().height)});
-    // commandBuffer.SetScissor({0, 0}, presenter.GetExtent());
-    //
-    // GetRenderer().DrawOpaque(commandBuffer, frameIndex,
-    //     &flyCamera, skybox.get(), directionalLight.get());
-    // // terrain->Draw(window->getHandle(), commandBuffer, frameIndex,
-    // //     &flyCamera, skybox.get(), directionalLight.get());
-    // skybox->Draw(   commandBuffer, frameIndex,
-    //     &flyCamera);
-    // GetRenderer().DrawTransparent(commandBuffer, frameIndex,
-    //     &flyCamera, skybox.get(), directionalLight.get());
+        commandBuffer.BeginRendering()
+            .SetRenderArea({0, 0}, presenter.GetExtent())
+            .AddColorAttachment()
+                .SetView(multisampleTextureView)
+                .EnableMultisample(postProcessingInputRenderTextureView)
+                .FinishAttachment()
+            .SetDepthAttachmentSimple(depthTextureView)
+            .FinishBeginRendering();
 
-    // commandBuffer.EndRendering();
+        commandBuffer.SetViewport(
+            {0.0f, static_cast<float>(presenter.GetExtent().height)},
+            {static_cast<float>(presenter.GetExtent().width), -static_cast<float>(presenter.GetExtent().height)});
+        commandBuffer.SetScissor({0, 0}, presenter.GetExtent());
+
+        GetRenderer().DrawOpaque(commandBuffer, frameIndex,
+            &flyCamera, skybox.get(), directionalLight.get());
+        // terrain->Draw(window->getHandle(), commandBuffer, frameIndex,
+        //     &flyCamera, skybox.get(), directionalLight.get());
+        skybox->Draw(   commandBuffer, frameIndex,
+            &flyCamera);
+        GetRenderer().DrawTransparent(commandBuffer, frameIndex,
+            &flyCamera, skybox.get(), directionalLight.get());
+
+        commandBuffer.EndRendering();
+    }
     commandBuffer.EndRegion();
-
-    const float tanHalfFov = std::tan(flyCamera.GetFovRad() * 0.5f);
-
-    pathTracer->Render(
-        commandBuffer,
-        frameIndex,
-        skybox.get(),
-        postProcessingInputRenderTextureView->GetTexture(),
-        PathTracer::PushConstants {
-            .tlasAddress = raytracingScene->GetTLASAddress(frameIndex),
-            .cameraPos = flyCamera.GetPos(),
-            .frameIndex = frameIndex,
-            .cameraForward = flyCamera.GetForward(),
-            .maxBounces = 1,
-            .cameraRight = flyCamera.GetRight() * tanHalfFov * flyCamera.GetAspectRatio(),
-            .width = presenter.GetExtent().width,
-            .cameraUp = flyCamera.GetUp() * tanHalfFov,
-            .height = presenter.GetExtent().height,
-        }
-    );
 
     commandBuffer.BeginRegion("Post Processing");
     presenter.PrepareImageForRendering(commandBuffer, imageIndex);

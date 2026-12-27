@@ -18,7 +18,7 @@ AccelerationStructureArray::AccelerationStructureArray(std::string label)
     : _label(std::move(label)),
     _meshToAsAddress(
         "[Raytracing] " + _label + " Index To AS Address",
-        vk::BufferUsageFlagBits::eStorageBuffer,
+        vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress,
         vk::PipelineStageFlagBits2::eComputeShader) { }
 
 vk::DeviceAddress AccelerationStructureArray::Allocate(vk::DeviceSize minSpace) {
@@ -72,9 +72,9 @@ bool AccelerationStructureArray::FlushMeshToAsAddressBuffer(dvk::CommandBuffer& 
     return didResize;
 }
 
-const dvk::Buffer::Ref& AccelerationStructureArray::GetMeshToAsAddressBuffer(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) {
+vk::DeviceAddress AccelerationStructureArray::GetMeshToAsAddressBufferAddress(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex) {
     if (_meshToAsAddress.GetBuffer() == nullptr) {
         _meshToAsAddress.Recreate(commandBuffer, frameIndex);
     }
-    return _meshToAsAddress.GetBuffer();
+    return _meshToAsAddress.GetBuffer()->GetDeviceAddress();
 }

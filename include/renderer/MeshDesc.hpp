@@ -18,4 +18,6 @@ struct MeshDesc {
 
     glm::vec3 boundingSphereCenter;
     float boundingSphereRadius;
+
+    bool isOpaque;
 };

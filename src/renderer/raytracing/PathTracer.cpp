@@ -44,7 +44,7 @@ static void blitImage(
         to,
         vk::ImageLayout::eTransferDstOptimal,
         imageBlit,
-        vk::Filter::eLinear
+        vk::Filter::eNearest
     );
 }
 
@@ -67,7 +67,6 @@ PathTracer::PathTracer(
         .AddBindSetLayout(GetRenderer().GetPerFrameBindSetLayout())
         .AddBindSetLayout(environmentProvider->GetLayout())
         .AddBindSetLayout(GetRenderer().GetTexturesBindSetLayout())
-        .AddBindSetLayout(GetRenderer().GetShaderPassBindSetLayout())
         .AddBindSetLayout(_bindSetLayout)
         .AddPushConstantRange()
             .SetStage(vk::ShaderStageFlagBits::eCompute)
@@ -80,6 +79,8 @@ PathTracer::PathTracer(
             .SetLabel("[Path Tracer] Pipeline")
             .SetStage(shader, "PathTrace").FinishStage()
             .Build();
+
+        _sampleIndex = 0;
     });
 }
 
@@ -88,7 +89,7 @@ void PathTracer::ResizeRenderTexture(glm::uvec2 newSize) {
         dvk::Texture::Create(GetDevice())
         .SetLabel("[Path Tracer] Output")
         .SetUsage(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eTransferSrc)
-        .SetFormat(GetRenderTextureFormat())
+        .SetFormat(vk::Format::eR32G32B32A32Sfloat)
         .SetExtent({ newSize.x, newSize.y, 1 })
         .Build()).Build();
 
@@ -99,21 +100,34 @@ void PathTracer::ResizeRenderTexture(glm::uvec2 newSize) {
             .SetTextureView(_outputTextureView)
             .FinishTexture()
         .Update(_bindSet);
+
+    _sampleIndex = 0;
+    _hasHistory = false;
 }
 
 void PathTracer::Render(
     dvk::CommandBuffer& commandBuffer,
     uint32_t frameIndex,
     BindingProvider* environmentProvider,
-    dvk::Texture::Ref dst,
+    const dvk::Texture::Ref& dst,
     PushConstants pc
 ) {
+    if (pc.cameraPos != _lastPc.cameraPos ||
+        pc.cameraForward != _lastPc.cameraForward ||
+        pc.cameraRight != _lastPc.cameraRight ||
+        pc.cameraUp != _lastPc.cameraUp
+    ) {
+        _sampleIndex = 0;
+    }
+    _lastPc = pc;
+    pc.sampleIndex = _sampleIndex++;
+
     commandBuffer.BeginRegion("Path Tracing", glm::vec4(0.6f, 0.6f, 0.4f, 1.0f));
 
     commandBuffer.InsertBarriers()
         .AddImageBarrier()
             .SetImage(_outputTextureView->GetTexture())
-            .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eGeneral)
+            .SetLayout(_hasHistory ? vk::ImageLayout::eTransferSrcOptimal : vk::ImageLayout::eUndefined, vk::ImageLayout::eGeneral)
             .InferStagesAndAccess()
             .FinishImageBarrier()
         .FinishBarriers();
@@ -123,8 +137,7 @@ void PathTracer::Render(
     GetRenderer().BindPerFrameBindSet(1, commandBuffer, frameIndex);
     environmentProvider->Bind(2, commandBuffer, frameIndex);
     GetRenderer().BindTexturesBindSet(3, commandBuffer, frameIndex);
-    GetRenderer().BindShaderPassBindSet(4, commandBuffer, frameIndex);
-    commandBuffer.SetBindSet(5, _bindSet);
+    commandBuffer.SetBindSet(4, _bindSet);
     commandBuffer.PushConstant(0, vk::ShaderStageFlagBits::eCompute, pc);
     commandBuffer.Dispatch((_outputTextureView->GetTexture()->GetExtent().width + 31) / 32, (_outputTextureView->GetTexture()->GetExtent().height + 31) / 32);
 
@@ -160,4 +173,6 @@ void PathTracer::Render(
         .FinishBarriers();
 
     commandBuffer.EndRegion();
+
+    _hasHistory = true;
 }

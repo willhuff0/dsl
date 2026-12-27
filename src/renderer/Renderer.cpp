@@ -1,3 +1,5 @@
+#include "renderer/Renderer.hpp"
+
 #include <renderer/Renderer.hpp>
 
 #include "utils/Paths.hpp"
@@ -22,11 +24,11 @@ Renderer::Renderer(
     _vertexArray(
         "[Mesh Renderer] Vertices",
         vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eAccelerationStructureBuildInputReadOnlyKHR | vk::BufferUsageFlagBits::eShaderDeviceAddress,
-        vk::PipelineStageFlagBits2::eVertexAttributeInput | vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR),
+        vk::PipelineStageFlagBits2::eVertexAttributeInput | vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR | vk::PipelineStageFlagBits2::eComputeShader),
     _indexArray(
         "[Mesh Renderer] Indices",
         vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eAccelerationStructureBuildInputReadOnlyKHR | vk::BufferUsageFlagBits::eShaderDeviceAddress,
-        vk::PipelineStageFlagBits2::eIndexInput | vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR),
+        vk::PipelineStageFlagBits2::eIndexInput | vk::PipelineStageFlagBits2::eAccelerationStructureBuildKHR | vk::PipelineStageFlagBits2::eComputeShader),
     _meshMetadata(
         "[Mesh Renderer] Mesh Metadata",
         vk::BufferUsageFlagBits::eStorageBuffer,
@@ -66,13 +68,13 @@ Renderer::Renderer(
         .SetFlags(vk::DescriptorSetLayoutCreateFlagBits::eUpdateAfterBindPool)
         .AddEntry(0)
             .SetType(vk::DescriptorType::eSampledImage)
-            .SetStage(vk::ShaderStageFlagBits::eFragment)
+            .SetStage(vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute)
             .SetCount(MAX_TEXTURES)
             .SetFlags(vk::DescriptorBindingFlagBits::ePartiallyBound | vk::DescriptorBindingFlagBits::eUpdateAfterBind)
             .FinishEntry()
         .AddEntry(1)
             .SetType(vk::DescriptorType::eSampler)
-            .SetStage(vk::ShaderStageFlagBits::eFragment)
+            .SetStage(vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute)
             .SetCount(MAX_SAMPLERS)
             .SetFlags(vk::DescriptorBindingFlagBits::ePartiallyBound | vk::DescriptorBindingFlagBits::eUpdateAfterBind)
             .FinishEntry()
@@ -190,12 +192,11 @@ Renderer::Renderer(
         .SetLabel("[Mesh Renderer] Compute")
         .AddPushConstantRange()
             .SetStage(vk::ShaderStageFlagBits::eCompute)
-            .SetSize(3 * sizeof(uint32_t))
+            .SetSize(sizeof(PushConstants))
             .FinishPushConstantRange()
         .AddBindSetLayout(_staticBindSetLayout)
         .AddBindSetLayout(_perFrameBindSetLayout)
         .AddBindSetLayout(cameraProvider->GetLayout())
-        .AddBindSetLayout(_raytracingScene->GetTLASGenBindSetLayout())
         .Build();
     _computePass1Watcher = ShaderHotReload::CreateAndWatch(RENDERER_COMPUTE_PASS1_SHADER_PATH, [this, computePipelineLayout](const auto& path) {
         auto computePass1Shader = dvk::Shader::LoadFile(GetDevice(), path, "[Mesh Renderer] Compute Pass 1");
@@ -254,6 +255,13 @@ Renderer::Renderer(
                 .FinishDepth()
             .Build();
     });
+
+    _shaderToMaterialsAddress = dvk::Buffer::Create(GetDevice())
+        .SetLabel("[Mesh Renderer] Shader to Materials Address")
+        .SetUsage(vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress)
+        .SetSize(MAX_SHADER_PASSES * sizeof(vk::DeviceAddress))
+        .EnableCopyToAndFlush()
+        .Build<FRAMES_IN_FLIGHT>();
 }
 
 ShaderIndex Renderer::AddShader(const dvk::GraphicsPipeline::Ref& pipeline, bool isTransparent, const std::string& name) {
@@ -263,8 +271,8 @@ ShaderIndex Renderer::AddShader(const dvk::GraphicsPipeline::Ref& pipeline, bool
         .isTransparent = isTransparent,
         .materials = GrowingBuffer(
             "[Mesh Renderer] '" + name + "' Materials",
-            vk::BufferUsageFlagBits::eStorageBuffer,
-            vk::PipelineStageFlagBits2::eFragmentShader,
+            vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress,
+            vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader,
             BUFFER_START_SIZE),
         .bindSet = dvk::BindSet::Create<FRAMES_IN_FLIGHT>(GetDevice(),
             _bindPool,
@@ -366,7 +374,7 @@ MeshIndex Renderer::AddMesh(dvk::CommandBuffer& commandBuffer, uint32_t frameInd
         meshMetadata.firstIndex,
         meshMetadata.indexCount,
         static_cast<int32_t>(meshDesc.vertices.size()),
-        _shaderPasses.at(shader).isTransparent
+        !meshDesc.isOpaque
     );
 
     return _numMeshes++;
@@ -478,6 +486,13 @@ void Renderer::UploadWorldState(dvk::CommandBuffer& commandBuffer, uint32_t fram
 
     _writeDynamicInstanceFrameData(frameIndex);
 
+    std::array<vk::DeviceAddress, MAX_SHADER_PASSES> addresses{};
+    for (size_t i = 0; i < _shaderPasses.size(); i++) {
+        const auto& buffer = _shaderPasses[i].materials.GetBuffer();
+        if (buffer != nullptr) addresses[i] = buffer->GetDeviceAddress();
+    }
+    _shaderToMaterialsAddress[frameIndex]->CopyToAndFlush(addresses.data());
+
     _raytracingScene->MaybeResizeInstanceBuffer(frameIndex, _numStaticInstances + _numDynamicInstances);
 }
 
@@ -537,11 +552,13 @@ void Renderer::ComputeDrawCommands(
     commandBuffer.SetBindSet(0, _staticBindSet[frameIndex]);
     commandBuffer.SetBindSet(1, _perFrameBindSet[frameIndex]);
     cameraProvider->Bind(2, commandBuffer, frameIndex);
-    _raytracingScene->BindTLASGenSet(3, commandBuffer, frameIndex);
-    commandBuffer.PushConstant(0, vk::ShaderStageFlagBits::eCompute, _numStaticInstances + _numDynamicInstances);
-    commandBuffer.PushConstant(sizeof(uint32_t), vk::ShaderStageFlagBits::eCompute, static_cast<uint32_t>(cullNearPlane ? 1 : 0));
-    commandBuffer.PushConstant(sizeof(uint32_t) * 2, vk::ShaderStageFlagBits::eCompute, enableAccelerationStructuresBuild ? vk::True : vk::False);
-
+    commandBuffer.PushConstant(0, vk::ShaderStageFlagBits::eCompute, PushConstants {
+       .numInstances = _numStaticInstances + _numDynamicInstances,
+       .cullNearPlane = cullNearPlane ? vk::True : vk::False,
+       .meshToBLASAddress = enableAccelerationStructuresBuild ? _raytracingScene->GetMeshToBLASAddressAddress(commandBuffer, frameIndex) : 0,
+       .TLASInstances = enableAccelerationStructuresBuild ? _raytracingScene->GetTLASInstancesAddress(frameIndex) : 0,
+       .generateTLAS = enableAccelerationStructuresBuild ? vk::True : vk::False
+    });
     commandBuffer.Dispatch((_numStaticInstances + _numDynamicInstances + 63) / 64);
 
     commandBuffer.InsertBarriers()
@@ -699,6 +716,18 @@ void Renderer::DrawDepthOnly(
 
 dvk::BindSetLayout::Ref Renderer::GetStaticBindSetLayout() const {
     return _staticBindSetLayout;
+}
+
+vk::DeviceAddress Renderer::GetVerticesAddress() const {
+    return _vertexArray.GetBuffer()->GetDeviceAddress();
+}
+
+vk::DeviceAddress Renderer::GetIndicesAddress() const {
+    return _indexArray.GetBuffer()->GetDeviceAddress();
+}
+
+vk::DeviceAddress Renderer::GetShaderToMaterialAddressesAddress(uint32_t frameIndex) const {
+    return _shaderToMaterialsAddress[frameIndex]->GetDeviceAddress();
 }
 
 dvk::BindSetLayout::Ref Renderer::GetPerFrameBindSetLayout() const {

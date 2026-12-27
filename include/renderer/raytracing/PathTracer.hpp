@@ -8,15 +8,18 @@
 class PathTracer {
 public:
      struct PushConstants {
-        uint64_t      tlasAddress;
-        alignas(16) glm::vec3     cameraPos;
-        uint32_t      frameIndex;
-        alignas(16) glm::vec3     cameraForward;
-        uint32_t      maxBounces;
-        alignas(16) glm::vec3     cameraRight;
-        uint32_t      width;
-        alignas(16) glm::vec3     cameraUp;
-        uint32_t      height;
+        uint64_t tlasAddress;
+        uint64_t verticesAddress;
+        alignas(16) glm::vec3 cameraPos;
+        uint32_t sampleIndex;
+        alignas(16) glm::vec3 cameraForward;
+        uint32_t maxBounces;
+        alignas(16) glm::vec3 cameraRight;
+        uint32_t width;
+        alignas(16) glm::vec3 cameraUp;
+        uint32_t height;
+        uint64_t indicesAddress;
+        uint64_t shaderToMaterialAddressesAddress;
     };
 
     PathTracer(
@@ -28,7 +31,7 @@ public:
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
         BindingProvider* environmentProvider,
-        dvk::Texture::Ref dst,
+        const dvk::Texture::Ref& dst,
         PushConstants pc);
 
 private:
@@ -39,4 +42,8 @@ private:
     dvk::TextureView::Ref _outputTextureView;
     dvk::BindSetLayout::Ref _bindSetLayout;
     dvk::BindSet::Ref _bindSet;
+
+    uint32_t _sampleIndex = 0;
+    bool _hasHistory = false;
+    PushConstants _lastPc{};
 };
