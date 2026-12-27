@@ -49,7 +49,8 @@ static void blitImage(
 }
 
 PathTracer::PathTracer(
-    BindingProvider* environmentProvider
+    BindingProvider* environmentProvider,
+    BindingProvider* directionalLightProvider
 ) {
     _bindSetLayout = dvk::BindSetLayout::Create(GetDevice())
         .SetLabel("[Path Tracer] Bind Set Layout")
@@ -66,6 +67,7 @@ PathTracer::PathTracer(
         .AddBindSetLayout(GetRenderer().GetStaticBindSetLayout())
         .AddBindSetLayout(GetRenderer().GetPerFrameBindSetLayout())
         .AddBindSetLayout(environmentProvider->GetLayout())
+        .AddBindSetLayout(directionalLightProvider->GetLayout())
         .AddBindSetLayout(GetRenderer().GetTexturesBindSetLayout())
         .AddBindSetLayout(_bindSetLayout)
         .AddPushConstantRange()
@@ -109,6 +111,7 @@ void PathTracer::Render(
     dvk::CommandBuffer& commandBuffer,
     uint32_t frameIndex,
     BindingProvider* environmentProvider,
+    BindingProvider* directionalLightProvider,
     const dvk::Texture::Ref& dst,
     PushConstants pc
 ) {
@@ -136,8 +139,9 @@ void PathTracer::Render(
     GetRenderer().BindStaticBindSet(0, commandBuffer, frameIndex);
     GetRenderer().BindPerFrameBindSet(1, commandBuffer, frameIndex);
     environmentProvider->Bind(2, commandBuffer, frameIndex);
-    GetRenderer().BindTexturesBindSet(3, commandBuffer, frameIndex);
-    commandBuffer.SetBindSet(4, _bindSet);
+    directionalLightProvider->Bind(3, commandBuffer, frameIndex);
+    GetRenderer().BindTexturesBindSet(4, commandBuffer, frameIndex);
+    commandBuffer.SetBindSet(5, _bindSet);
     commandBuffer.PushConstant(0, vk::ShaderStageFlagBits::eCompute, pc);
     commandBuffer.Dispatch((_outputTextureView->GetTexture()->GetExtent().width + 31) / 32, (_outputTextureView->GetTexture()->GetExtent().height + 31) / 32);
 

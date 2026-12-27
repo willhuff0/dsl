@@ -143,7 +143,7 @@ DirectionalLight::DirectionalLight(
         .SetLabel("[Directional Light] Bind Set Layout")
         .AddEntry(0)
             .SetType(vk::DescriptorType::eUniformBuffer)
-            .SetStage(vk::ShaderStageFlagBits::eFragment)
+            .SetStage(vk::ShaderStageFlagBits::eFragment | vk::ShaderStageFlagBits::eCompute)
             .FinishEntry()
         .AddEntry(1)
             .SetType(vk::DescriptorType::eSampledImage)
@@ -231,6 +231,14 @@ void DirectionalLight::RegenerateLightSpaceMatrices(
         .cameraZFar = cameraFar,
         .cascadeCount = _shadowMap.GetCascadeCount(),
         .shadowMapSize = _shadowMap.GetSize(),
+    };
+    _uniformBuffer[frameIndex]->CopyToAndFlush(&uniforms);
+}
+
+void DirectionalLight::UploadUniformsForPathTracing(uint32_t frameIndex) {
+    DirectionalLightUniforms uniforms {
+        .direction = _direction,
+        .color = _color,
     };
     _uniformBuffer[frameIndex]->CopyToAndFlush(&uniforms);
 }

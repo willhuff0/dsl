@@ -23,6 +23,7 @@ public:
         float fovRad,
         float aspect
     );
+    void UploadUniformsForPathTracing(uint32_t frameIndex);
     void DrawShadowMap(dvk::CommandBuffer& commandBuffer, uint32_t frameIndex);
 
     dvk::BindSetLayout::Ref GetLayout() override;

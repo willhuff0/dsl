@@ -23,7 +23,8 @@ public:
     };
 
     PathTracer(
-        BindingProvider* environmentProvider);
+        BindingProvider* environmentProvider,
+        BindingProvider* directionalLightProvider);
 
     void ResizeRenderTexture(glm::uvec2 newSize);
 
@@ -31,6 +32,7 @@ public:
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
         BindingProvider* environmentProvider,
+        BindingProvider* directionalLightProvider,
         const dvk::Texture::Ref& dst,
         PushConstants pc);
 

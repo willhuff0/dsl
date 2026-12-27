@@ -23,7 +23,7 @@ Game::Game(Platform* platform, Window::Ref window, dvk::Surface& surface, dvk::P
     directionalLight = std::make_unique<DirectionalLight>(&flyCamera);
     raytracingScene = std::make_shared<HardwareRaytracingScene>();
     SetupRenderer(raytracingScene, &flyCamera);
-    pathTracer = std::make_unique<PathTracer>(skybox.get());
+    pathTracer = std::make_unique<PathTracer>(skybox.get(), directionalLight.get());
     // terrain = std::make_unique<Terrain>(
     //     &flyCamera,
     //     skybox.get(),
@@ -81,7 +81,9 @@ void Game::MainLoop() {
     // terrain->Update(flyCamera.GetPos(), commandBuffer);
     GetRenderer().UploadWorldState(commandBuffer, frameIndex);
 
-    if (!enablePathTracer) {
+    if (enablePathTracer) {
+        directionalLight->UploadUniformsForPathTracing(frameIndex);
+    } else {
         commandBuffer.BeginRegion("CSM Depth");
         directionalLight->RegenerateLightSpaceMatrices(
             frameIndex,
@@ -107,6 +109,7 @@ void Game::MainLoop() {
             commandBuffer,
             frameIndex,
             skybox.get(),
+            directionalLight.get(),
             postProcessingInputRenderTextureView->GetTexture(),
             PathTracer::PushConstants {
                 .tlasAddress = raytracingScene->GetTLASAddress(frameIndex),
