@@ -35,13 +35,10 @@ Game::Game(Platform* platform, Window::Ref window, dvk::Surface& surface, dvk::P
         directionalLight.get()
     );
     GetCommandEncoder().ExecuteAndWait([&](dvk::CommandBuffer& commandBuffer) {
-        // models.emplace_back(std::make_unique<Model>(Model::LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/AlphaBlendModeTest.glb")));
-        models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/Bistro_Godot.glb")));
-        // auto& model = models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/DamagedHelmet.glb")));
-        // model->GetRoot()->EnterScene();
+        models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/Sponza.glb", true)));
+        models[0]->GetRoot()->SetWScale(glm::vec3(0.01f, 0.01f, 0.01f));
+        models[0]->GetRoot()->SetWPos(glm::vec3(0.0f, -5.0f, 0.0f));
     });
-    // models[0]->GetRoot()->SetLScale(glm::vec3(5.0f, 5.0f, 5.0f));
-    // models[0]->GetRoot()->SetLPos(glm::vec3(0.0f, -5.0f, -100.0f));
 
     GetDevice().GetQueue().waitIdle();
     regenerateRenderTextures();

@@ -154,7 +154,8 @@ void PathTracer::Render(
         .AddImageBarrier()
             .SetImage(dst)
             .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal)
-            .InferStagesAndAccess()
+            .SetStages(vk::PipelineStageFlagBits2::eFragmentShader, vk::PipelineStageFlagBits2::eTransfer)
+            .SetAccess({}, vk::AccessFlagBits2::eTransferWrite)
             .FinishImageBarrier()
         .FinishBarriers();
 

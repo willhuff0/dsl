@@ -73,6 +73,149 @@ struct PushConstants {
 };
 [[vk::push_constant]] PushConstants pc;
 
+enum LightType : uint32_t {
+    Point,
+    Spot,
+    Rect,
+};
+
+struct Light {
+    LightType type;
+    float3 position;
+    float3 color;        // Point/Spot: intensity. Rect: surface brightness
+    float radius;        // Point/Spot: size of the bulb
+    float3 direction;    // Spot: where it points. Rect: side that emits
+    float cosInner;
+    float cosOuter;
+    float3 halfU;        // Rect: center to edge
+    float3 halfV;
+};
+
+Light pointLight(float3 position, float3 color, float radius) {
+    Light light = {};
+    light.type = LightType::Point;
+    light.position = position;
+    light.color = color;
+    light.radius = radius;
+    return light;
+}
+
+Light spotLight(float3 position, float3 direction, float3 color, float innerDegrees, float outerDegrees, float radius) {
+    Light light = pointLight(position, color, radius);
+    light.type = LightType::Spot;
+    light.direction = normalize(direction);
+    light.cosInner = cos(radians(innerDegrees));
+    light.cosOuter = cos(radians(outerDegrees));
+    return light;
+}
+
+Light rectLight(float3 position, float3 direction, float2 size, float3 color) {
+    float3x3 frame = makeFrame(normalize(direction));
+    Light light = {};
+    light.type = LightType::Rect;
+    light.position = position;
+    light.color = color;
+    light.direction = frame[2];
+    light.halfU = frame[0] * size.x * 0.5;
+    light.halfV = frame[1] * size.y * 0.5;
+    return light;
+}
+
+static const uint32_t LIGHT_COUNT = 0;
+
+Light getLight(uint32_t index) {
+    switch (index) {
+        case 1:  return pointLight(float3(-6.0, 2.0, 2.0), float3(1.0, 0.6, 0.3) * 20.0, 0.05);
+        case 13:  return spotLight(float3(-5.0, 5.0, 0.0), float3(0.0, -1.0, 0.0), float3(3.4, 0.6, 0.0) * 100.0, 20.0, 30.0, 0.05);
+        default: return rectLight(float3(-5.0, 1.0, -2.0), float3(0.0, 0.0, 1.0), float2(2.0, 1.0), float3(10.0));
+    }
+}
+
+struct LightSample {
+    float3 direction;
+    float distance;
+    float3 radiance;    // Already divided by pdf
+    float pdf;          // 0 = bounces can never hit this light
+};
+
+// Chance per solid angle of sampleLight picking a given point on a rect light
+float rectPdf(Light light, float dist2, float cosLight) {
+    float area = 4.0 * length(light.halfU) * length(light.halfV);
+    return dist2 / (cosLight * area);
+}
+
+LightSample sampleLight(Light light, float3 origin, inout uint32_t rng) {
+    float u1 = rand01(rng);
+    float u2 = rand01(rng);
+
+    float3 target = light.position;
+    if (light.type == LightType::Rect) {
+        target += light.halfU * (2.0 * u1 - 1.0) + light.halfV * (2.0 * u2 - 1.0);
+    } else {
+        float z = 1.0 - 2.0 * u1;
+        float r = sqrt(saturate(1.0 - z * z));
+        target += light.radius * float3(r * cos(2.0 * PI * u2), r * sin(2.0 * PI * u2), z);
+    }
+
+    float3 toLight = target - origin;
+    float dist2 = max(dot(toLight, toLight), 1e-4);
+
+    LightSample result;
+    result.distance = sqrt(dist2);
+    result.direction = toLight / result.distance;
+    result.radiance = float3(0.0);
+    result.pdf = 0.0;
+
+    float cosLight = dot(-result.direction, light.direction);
+    switch (light.type) {
+        case LightType::Point:
+            result.radiance = light.color / dist2;
+            break;
+        case LightType::Spot:
+            result.radiance = light.color / dist2 * smoothstep(light.cosOuter, light.cosInner, cosLight);
+            break;
+        case LightType::Rect:
+            if (cosLight > 0.0) {
+                result.pdf = rectPdf(light, dist2, cosLight);
+                result.radiance = light.color / result.pdf;
+            }
+            break;
+    }
+    return result;
+}
+
+bool hitRectLight(RayDesc ray, float maxDist, out float3 color, out float pdf) {
+    color = float3(0.0);
+    pdf = 0.0;
+    bool found = false;
+
+    for (uint32_t i = 0; i < LIGHT_COUNT; ++i) {
+        Light light = getLight(i);
+        if (light.type != LightType::Rect) continue;
+
+        float cosLight = dot(-ray.Direction, light.direction);
+        if (cosLight <= 0.0) continue;
+
+        float t = dot(ray.Origin - light.position, light.direction) / cosLight;
+        if (t <= ray.TMin || t >= maxDist) continue;
+
+        float3 p = ray.Origin + ray.Direction * t - light.position;
+        if (abs(dot(p, light.halfU)) > dot(light.halfU, light.halfU)) continue;
+        if (abs(dot(p, light.halfV)) > dot(light.halfV, light.halfV)) continue;
+
+        maxDist = t;
+        color = light.color;
+        pdf = rectPdf(light, t * t, cosLight) / LIGHT_COUNT;
+        found = true;
+    }
+    return found;
+}
+
+// Splits credit between two ways of finding the same light (MIS)
+float powerHeuristic(float a, float b) {
+    return a * a / max(a * a + b * b, 1e-20);
+}
+
 float2 getUV(VertexInput v, uint32_t uvIndex) {
     return uvIndex == 1 ? v.uv1 : v.uv0;
 }
@@ -314,6 +457,7 @@ void PathTrace(uint3 id : SV_DispatchThreadID) {
 
     float3 radiance = float3(0.0);
     float3 throughput = float3(1.0);
+    float bouncePdf = 0.0;
 
     for (uint32_t bounce = 0; bounce <= pc.maxBounces; ++bounce) {
         RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> rq;
@@ -324,7 +468,17 @@ void PathTrace(uint3 id : SV_DispatchThreadID) {
             if (passesAlphaTest(candidate, rng)) rq.CommitNonOpaqueTriangleHit();
         }
 
-        if (rq.CommittedStatus() != COMMITTED_TRIANGLE_HIT) {
+        bool hitTriangle = rq.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
+
+        float3 lightColor;
+        float lightPdf;
+        if (hitRectLight(ray, hitTriangle ? rq.CommittedRayT() : ray.TMax, lightColor, lightPdf)) {
+            float weight = bounce == 0 ? 1.0 : powerHeuristic(bouncePdf, lightPdf);
+            radiance += clampIndirect(throughput * lightColor * weight, bounce);
+            break;
+        }
+
+        if (!hitTriangle) {
             float3 sky = EnvironmentMap.SampleLevel(EnvironmentSampler, ray.Direction, 0.0).rgb;
             radiance += clampIndirect(throughput * sky, bounce);
             break;
@@ -354,8 +508,22 @@ void PathTrace(uint3 id : SV_DispatchThreadID) {
         float3 L = sampleSunDirection(rng);
         float3 l = mul(frame, L);
         if (l.z > 0.0 && dot(L, geometricNormal) > 0.0 && !isOccluded(tlas, ray.Origin, L, 1e6, rng)) {
-            float3 direct = surface.evaluate(v, l) * l.z * DirectionalLight.color;
+            float3 direct = surface.evaluate(v, l) * l.z * DirectionalLight.color * 10.0;
             radiance += clampIndirect(throughput * direct, bounce);
+        }
+
+        // Point, spot and rect lights: pick one at random
+        uint32_t lightIndex = min(uint32_t(rand01(rng) * LIGHT_COUNT), LIGHT_COUNT - 1);
+        LightSample light = sampleLight(getLight(lightIndex), ray.Origin, rng);
+        float3 toLight = mul(frame, light.direction);
+        if (any(light.radiance > 0.0) && toLight.z > 0.0 && dot(light.direction, geometricNormal) > 0.0 &&
+            !isOccluded(tlas, ray.Origin, light.direction, light.distance, rng)) {
+            float weight = 1.0;
+            if (light.pdf > 0.0 && bounce < pc.maxBounces)
+                weight = powerHeuristic(light.pdf / LIGHT_COUNT, surface.pdf(v, toLight));
+
+            float3 direct = surface.evaluate(v, toLight) * toLight.z * light.radiance * LIGHT_COUNT;
+            radiance += clampIndirect(throughput * direct * weight, bounce);
         }
 
         // diffuse or specular
@@ -364,6 +532,7 @@ void PathTrace(uint3 id : SV_DispatchThreadID) {
         ray.Direction = normalize(mul(next, frame));
         if (pdf <= 0.0 || dot(ray.Direction, geometricNormal) <= 0.0) break;
         throughput *= surface.evaluate(v, next) * next.z / pdf;
+        bouncePdf = pdf;
 
         if (bounce >= 3) {   // Russian roulette
             float p = clamp(max(throughput.r, max(throughput.g, throughput.b)), 0.05, 0.95);
