@@ -20,12 +20,6 @@
 #define SB_ENV_BRDF_LUT_GENERATOR_SHADER_PATH SHADER_RES_BASEPATH "/skybox/EnvBrdfLutGenerator.spv"
 #define SB_SKYBOX_SHADER_PATH "/skybox/Skybox"
 
-#define PP_FULLSCREEN_VERTEX_SHADER_PATH SHADER_RES_BASEPATH "/pp/FullscreenVertex.spv"
-#define PP_SPLIT_BRIGHTNESS_SHADER_PATH SHADER_RES_BASEPATH "/pp/SplitBrightness.spv"
-#define PP_BLUR_SHADER_PATH SHADER_RES_BASEPATH "/pp/Blur.spv"
-#define PP_BLIT_SHADER_PATH SHADER_RES_BASEPATH "/pp/Blit.spv"
-#define PP_COLOR_CORRECTION_SHADER_PATH SHADER_RES_BASEPATH "/pp/ColorCorrection.spv"
-
 #define TERRAIN_ALBEDO_TEXTURE_PATH RESOURCE_BASEPATH "/terrain/albedo.jpg"
 #define TERRAIN_METALLIC_TEXTURE_PATH RESOURCE_BASEPATH "/terrain/metallic.png"
 #define TERRAIN_ROUGHNESS_TEXTURE_PATH RESOURCE_BASEPATH "/terrain/roughness.jpg"
@@ -46,3 +40,5 @@
 #define GUI_FONT_PATH RESOURCE_BASEPATH "/fonts/RobotoMono.ttf"
 
 #define PATH_TRACER_SHADER_PATH "/path_tracing/PathTracing"
+
+#define POST_PROCESSING_COLOR_CORRECTION_SHADER_PATH "/post_processing/ColorCorrection"

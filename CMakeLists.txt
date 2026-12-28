@@ -39,7 +39,6 @@ target_sources(dsl
         src/FlyCamera.cpp
         src/Skybox.cpp
         src/Node.cpp
-        src/PostProcessing.cpp
         src/Vehicle.cpp
         src/terrain/Terrain.cpp
         src/terrain/HeightmapGenerator.cpp
@@ -57,6 +56,8 @@ target_sources(dsl
         src/renderer/raytracing/HardwareRaytracingScene.cpp
         src/renderer/raytracing/AccelerationStructureArray.cpp
         src/renderer/raytracing/PathTracer.cpp
+        src/renderer/post_processing/PostProcessing.cpp
+        src/renderer/RasterRenderPath.cpp
     PUBLIC
     FILE_SET HEADERS
     BASE_DIRS include
@@ -72,7 +73,6 @@ target_sources(dsl
         include/TempImageLoader.hpp
         include/FlyCamera.hpp
         include/Skybox.hpp
-        include/PostProcessing.hpp
         include/Node.hpp
         include/Vehicle.hpp
         include/terrain/Terrain.hpp
@@ -95,6 +95,8 @@ target_sources(dsl
         include/renderer/raytracing/HardwareRaytracingScene.hpp
         include/renderer/raytracing/AccelerationStructureArray.hpp
         include/renderer/raytracing/PathTracer.hpp
+        include/renderer/post_processing/PostProcessing.hpp
+        include/renderer/RasterRenderPath.hpp
 )
 
 target_include_directories(dsl

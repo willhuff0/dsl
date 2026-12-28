@@ -70,9 +70,12 @@ void Gui::BeginFrame() {
     ImGui::NewFrame();
 }
 
-void Gui::GuiRenderPass(dvk::CommandBuffer& commandBuffer, const vk::raii::ImageView& surfaceImageView, vk::Extent2D surfaceExtent) {
+void Gui::Render() {
     ImGui::Render();
+}
 
+void Gui::BlitToSurface(dvk::CommandBuffer& commandBuffer, const vk::raii::ImageView& surfaceImageView, vk::Extent2D surfaceExtent) {
+    commandBuffer.BeginRegion("GUI");
     commandBuffer.BeginRendering()
         .SetRenderArea({0, 0}, surfaceExtent)
         .AddColorAttachment()
@@ -85,6 +88,7 @@ void Gui::GuiRenderPass(dvk::CommandBuffer& commandBuffer, const vk::raii::Image
         {static_cast<float>(surfaceExtent.width), static_cast<float>(surfaceExtent.height)});
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), *commandBuffer.GetCommandBuffer());
     commandBuffer.EndRendering();
+    commandBuffer.EndRegion();
 }
 
 void Gui::DrawFpsOverlay() {

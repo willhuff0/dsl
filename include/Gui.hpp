@@ -12,7 +12,9 @@ public:
     void Resize(const dvk::Presenter& presenter);
 
     void BeginFrame();
-    void GuiRenderPass(dvk::CommandBuffer& commandBuffer, const vk::raii::ImageView& surfaceImageView, vk::Extent2D surfaceExtent);
+    
+    void Render();
+    void BlitToSurface(dvk::CommandBuffer& commandBuffer, const vk::raii::ImageView& surfaceImageView, vk::Extent2D surfaceExtent);
 
     void DrawFpsOverlay();
 

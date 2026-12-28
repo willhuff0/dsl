@@ -21,6 +21,7 @@ Game::Game(Platform* platform, Window::Ref window, dvk::Surface& surface, dvk::P
     postProcessing = std::make_unique<PostProcessing>();
     skybox = std::make_unique<Skybox>(Skybox::FromEquirectangularMap(&flyCamera, LoadHDRI(SKYBOX_HDRI_PATH)));
     directionalLight = std::make_unique<DirectionalLight>(&flyCamera);
+    rasterRenderPath = std::make_unique<RasterRenderPath>();
     raytracingScene = std::make_shared<HardwareRaytracingScene>();
     SetupRenderer(raytracingScene, &flyCamera);
     pathTracer = std::make_unique<PathTracer>(skybox.get(), directionalLight.get());
@@ -35,9 +36,9 @@ Game::Game(Platform* platform, Window::Ref window, dvk::Surface& surface, dvk::P
         directionalLight.get()
     );
     GetCommandEncoder().ExecuteAndWait([&](dvk::CommandBuffer& commandBuffer) {
-        models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/Sponza.glb", true)));
-        models[0]->GetRoot()->SetWScale(glm::vec3(0.01f, 0.01f, 0.01f));
-        models[0]->GetRoot()->SetWPos(glm::vec3(0.0f, -5.0f, 0.0f));
+        models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/Bistro_Godot.glb", true)));
+        // models[0]->GetRoot()->SetWScale(glm::vec3(0.01f, 0.01f, 0.01f));
+        // models[0]->GetRoot()->SetWPos(glm::vec3(0.0f, -5.0f, 0.0f));
     });
 
     GetDevice().GetQueue().waitIdle();
@@ -59,22 +60,23 @@ void Game::MainLoop() {
         enablePathTracerInputToggle = false;
     }
 
+    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_1)) toneMappingMode = ToneMappingMode::Linear;
+    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_2)) toneMappingMode = ToneMappingMode::Reinhard;
+    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_3)) toneMappingMode = ToneMappingMode::ACES;
+    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_4)) toneMappingMode = ToneMappingMode::AgX;
+    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_8)) agXLook = AgXLook::Default;
+    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_9)) agXLook = AgXLook::Golden;
+    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_0)) agXLook = AgXLook::Punchy;
+
     // Draw
     auto& onSurfaceReadySemaphore = GetCommandEncoder().WaitForNextFrame();
-    auto [result, imageIndex, surfaceImageView, onRenderFinishedSemaphore] = presenter.GetNextImage(onSurfaceReadySemaphore);
-    switch (result) {
-        case dvk::PresenterResult::Fail_MustResize:
-            resizeSurface();
-            return;
-        default:
-            break;
-    }
     auto [frameIndex, commandBuffer] = GetCommandEncoder().GetNextFrame();
 
     HotReload::Attempt(frameIndex, GetDevice());
     gui->BeginFrame();
     gui->DrawFpsOverlay();
 
+    flyCamera.UpdateUniforms(frameIndex);
     // terrain->Update(flyCamera.GetPos(), commandBuffer);
     GetRenderer().UploadWorldState(commandBuffer, frameIndex);
 
@@ -95,10 +97,9 @@ void Game::MainLoop() {
     }
 
     commandBuffer.BeginRegion("Main");
-    flyCamera.UpdateUniforms(frameIndex);
     GetRenderer().ComputeDrawCommands(commandBuffer, frameIndex, &flyCamera, true, enablePathTracer);
 
-    auto postProcessingInputRenderTextureView = postProcessing->GetPostProcessingInputTextureView();
+    auto renderTextureView = postProcessing->GetRenderTextureView(frameIndex);
 
     if (enablePathTracer) {
         const float tanHalfFov = std::tan(flyCamera.GetFovRad() * 0.5f);
@@ -107,7 +108,7 @@ void Game::MainLoop() {
             frameIndex,
             skybox.get(),
             directionalLight.get(),
-            postProcessingInputRenderTextureView->GetTexture(),
+            renderTextureView->GetTexture(),
             PathTracer::PushConstants {
                 .tlasAddress = raytracingScene->GetTLASAddress(frameIndex),
                 .verticesAddress = GetRenderer().GetVerticesAddress(),
@@ -123,60 +124,70 @@ void Game::MainLoop() {
             }
         );
     } else {
-        commandBuffer.InsertBarriers()
-            .AddImageBarrier()
-                .SetImage(multisampleTextureView->GetTexture())
-                .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal)
-                .InferStagesAndAccess()
-                .FinishImageBarrier()
-            .AddImageBarrier()
-                .SetImage(postProcessingInputRenderTextureView->GetTexture())
-                .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal)
-                .InferStagesAndAccess()
-                .FinishImageBarrier()
-            .AddImageBarrier()
-                .SetImage(depthTextureView->GetTexture())
-                .SetAspect(vk::ImageAspectFlagBits::eDepth)
-                .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eDepthAttachmentOptimal)
-                .InferStagesAndAccess()
-                .FinishImageBarrier()
-            .FinishBarriers();
-
-        commandBuffer.BeginRendering()
-            .SetRenderArea({0, 0}, presenter.GetExtent())
-            .AddColorAttachment()
-                .SetView(multisampleTextureView)
-                .EnableMultisample(postProcessingInputRenderTextureView)
-                .FinishAttachment()
-            .SetDepthAttachmentSimple(depthTextureView)
-            .FinishBeginRendering();
-
-        commandBuffer.SetViewport(
-            {0.0f, static_cast<float>(presenter.GetExtent().height)},
-            {static_cast<float>(presenter.GetExtent().width), -static_cast<float>(presenter.GetExtent().height)});
-        commandBuffer.SetScissor({0, 0}, presenter.GetExtent());
-
-        GetRenderer().DrawOpaque(commandBuffer, frameIndex,
-            &flyCamera, skybox.get(), directionalLight.get());
-        // terrain->Draw(window->getHandle(), commandBuffer, frameIndex,
-        //     &flyCamera, skybox.get(), directionalLight.get());
-        skybox->Draw(   commandBuffer, frameIndex,
-            &flyCamera);
-        GetRenderer().DrawTransparent(commandBuffer, frameIndex,
-            &flyCamera, skybox.get(), directionalLight.get());
-
-        commandBuffer.EndRendering();
+        rasterRenderPath->Render(
+            commandBuffer,
+            frameIndex,
+            renderTextureView,
+            [&]() {
+                GetRenderer().DrawOpaque(commandBuffer, frameIndex,
+                    &flyCamera, skybox.get(), directionalLight.get());
+                // terrain->Draw(window->getHandle(), commandBuffer, frameIndex,
+                //     &flyCamera, skybox.get(), directionalLight.get());
+                skybox->Draw(   commandBuffer, frameIndex,
+                    &flyCamera);
+                GetRenderer().DrawTransparent(commandBuffer, frameIndex,
+                    &flyCamera, skybox.get(), directionalLight.get());
+            });
     }
     commandBuffer.EndRegion();
 
-    commandBuffer.BeginRegion("Post Processing");
-    presenter.PrepareImageForRendering(commandBuffer, imageIndex);
-    postProcessing->PostProcessingRenderPass(commandBuffer, surfaceImageView, presenter.GetExtent());
+    postProcessing->Render(commandBuffer, frameIndex, PostProcessing::PushConstants {
+        .width = presenter.GetExtent().width,
+        .height = presenter.GetExtent().height,
+        .toneMappingMode = toneMappingMode,
+        .agXLook = agXLook,
+    });
+    gui->Render();
+
+    commandBuffer.BeginRegion("Blit");
+    auto [result, imageIndex, surfaceImage, surfaceImageView, onRenderFinishedSemaphore] = presenter.GetNextImage(onSurfaceReadySemaphore);
+    switch (result) {
+        case dvk::PresenterResult::Fail_MustResize:
+            resizeSurface();
+            return;
+        default:
+            break;
+    }
+    commandBuffer.InsertBarriers()
+        .AddImageBarrier()
+            .SetImage(surfaceImage)
+            .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal)
+            .SetStages({}, vk::PipelineStageFlagBits2::eTransfer)
+            .SetAccess({}, vk::AccessFlagBits2::eTransferWrite)
+            .FinishImageBarrier()
+        .FinishBarriers();
+    postProcessing->BlitToSurface(commandBuffer, frameIndex, surfaceImage);
+
+    commandBuffer.InsertBarriers()
+        .AddImageBarrier()
+            .SetImage(surfaceImage)
+            .SetLayout(vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eColorAttachmentOptimal)
+            .SetStages(vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eColorAttachmentOutput)
+            .SetAccess(vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eColorAttachmentWrite)
+            .FinishImageBarrier()
+        .FinishBarriers();
+    gui->BlitToSurface(commandBuffer, surfaceImageView, presenter.GetExtent());
+
     commandBuffer.EndRegion();
-    commandBuffer.BeginRegion("GUI");
-    gui->GuiRenderPass(commandBuffer, surfaceImageView, presenter.GetExtent());
-    commandBuffer.EndRegion();
-    presenter.PrepareImageForPresentation(commandBuffer, imageIndex);
+
+    commandBuffer.InsertBarriers()
+        .AddImageBarrier()
+            .SetImage(surfaceImage)
+            .SetLayout(vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::ePresentSrcKHR)
+            .SetStages(vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::PipelineStageFlagBits2::eBottomOfPipe)
+            .SetAccess(vk::AccessFlagBits2::eColorAttachmentWrite, {})
+            .FinishImageBarrier()
+        .FinishBarriers();
 
     GetCommandEncoder().SubmitFrame(frameIndex, onRenderFinishedSemaphore);
     result = presenter.Present(imageIndex);
@@ -199,28 +210,7 @@ void Game::resizeSurface() {
 }
 
 void Game::regenerateRenderTextures() {
-    vk::Extent3D extent = { presenter.GetExtent().width, presenter.GetExtent().height, 1 };
-
-    depthTextureView = dvk::TextureView::Create(GetDevice(), dvk::Texture::Create(GetDevice())
-        .SetLabel("Depth Texture")
-        .SetUsage(vk::ImageUsageFlagBits::eDepthStencilAttachment)
-        .SetFormat(GetDepthFormat())
-        .SetSampleCount(GetMultisampleCount())
-        .SetExtent(extent)
-        .Build())
-        .SetAspect(vk::ImageAspectFlagBits::eDepth)
-        .Build();
-
-    multisampleTextureView = dvk::TextureView::Create(GetDevice(), dvk::Texture::Create(GetDevice())
-        .SetLabel("Pre Post Processing Multisample Render Texture")
-        .SetUsage(vk::ImageUsageFlagBits::eColorAttachment)
-        .SetFormat(GetRenderTextureFormat())
-        .SetSampleCount(GetMultisampleCount())
-        .SetExtent(extent)
-        .Build())
-        .SetAspect(vk::ImageAspectFlagBits::eColor)
-        .Build();
-
-    postProcessing->ResizeRenderTexture(glm::ivec2(presenter.GetExtent().width, presenter.GetExtent().height));
-    pathTracer->ResizeRenderTexture(glm::ivec2(presenter.GetExtent().width, presenter.GetExtent().height));
+    rasterRenderPath->ResizeRenderTexture(glm::uvec2(presenter.GetExtent().width, presenter.GetExtent().height));
+    pathTracer->ResizeRenderTexture(glm::uvec2(presenter.GetExtent().width, presenter.GetExtent().height));
+    postProcessing->ResizeRenderTexture(glm::uvec2(presenter.GetExtent().width, presenter.GetExtent().height));
 }

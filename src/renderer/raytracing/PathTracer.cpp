@@ -154,7 +154,7 @@ void PathTracer::Render(
         .AddImageBarrier()
             .SetImage(dst)
             .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal)
-            .SetStages(vk::PipelineStageFlagBits2::eFragmentShader, vk::PipelineStageFlagBits2::eTransfer)
+            .SetStages({}, vk::PipelineStageFlagBits2::eTransfer)
             .SetAccess({}, vk::AccessFlagBits2::eTransferWrite)
             .FinishImageBarrier()
         .FinishBarriers();
@@ -172,8 +172,9 @@ void PathTracer::Render(
     commandBuffer.InsertBarriers()
         .AddImageBarrier()
             .SetImage(dst)
-            .SetLayout(vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eColorAttachmentOptimal)
-            .InferStagesAndAccess()
+            .SetLayout(vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eGeneral)
+            .SetStages(vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eComputeShader)
+            .SetAccess(vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eShaderStorageRead)
             .FinishImageBarrier()
         .FinishBarriers();
 
