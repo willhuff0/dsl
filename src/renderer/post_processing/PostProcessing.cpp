@@ -3,50 +3,6 @@
 #include "utils/hot_reload/ShaderHotReload.hpp"
 #include "utils/Paths.hpp"
 
-static void blitImage(
-    const vk::raii::CommandBuffer& commandBuffer,
-    const vk::Image& from,
-    const vk::Image& to,
-    vk::Extent3D extent,
-    uint32_t fromMipLevel,
-    uint32_t toMipLevel,
-    uint32_t arrayLayer
-) {
-    std::array srcOffsets = {
-        vk::Offset3D {0, 0, 0},
-        vk::Offset3D {static_cast<int32_t>(extent.width >> fromMipLevel), static_cast<int32_t>(extent.height >> fromMipLevel), 1}
-    };
-    std::array dstOffsets = {
-        vk::Offset3D {0, 0, 0},
-        vk::Offset3D {static_cast<int32_t>(extent.width >> toMipLevel), static_cast<int32_t>(extent.height >> toMipLevel), 1}
-    };
-
-    vk::ImageBlit imageBlit {
-        .srcSubresource = {
-            .aspectMask = vk::ImageAspectFlagBits::eColor,
-            .mipLevel = fromMipLevel,
-            .baseArrayLayer = arrayLayer,
-            .layerCount = 1,
-        },
-        .srcOffsets = srcOffsets,
-        .dstSubresource = {
-            .aspectMask = vk::ImageAspectFlagBits::eColor,
-            .mipLevel = toMipLevel,
-            .baseArrayLayer = arrayLayer,
-            .layerCount = 1,
-        },
-        .dstOffsets = dstOffsets,
-    };
-    commandBuffer.blitImage(
-        from,
-        vk::ImageLayout::eTransferSrcOptimal,
-        to,
-        vk::ImageLayout::eTransferDstOptimal,
-        imageBlit,
-        vk::Filter::eNearest
-    );
-}
-
 PostProcessing::PostProcessing() {
     _bindSetLayout = dvk::BindSetLayout::Create(GetDevice())
         .SetLabel("[PP] Bind Set Layout")
@@ -134,13 +90,9 @@ void PostProcessing::BlitToSurface(
             .FinishImageBarrier()
         .FinishBarriers();
 
-    blitImage(
-        commandBuffer.GetCommandBuffer(),
-        *_inputTextureView[frameIndex]->GetTexture()->GetImage(),
-        surfaceImage,
-        _inputTextureView[frameIndex]->GetTexture()->GetExtent(),
-        0,
-        0,
-        0
-    );
+    commandBuffer.BlitImage()
+        .SetSrc(_inputTextureView[frameIndex]->GetTexture())
+        .SetDst(surfaceImage)
+        .SetFullColorRegion()
+        .FinishImageBlit();
 }
