@@ -1,4 +1,4 @@
-#include <Skybox.hpp>
+#include <renderer/Skybox.hpp>
 
 #include <Provider.hpp>
 #include <utils/Paths.hpp>

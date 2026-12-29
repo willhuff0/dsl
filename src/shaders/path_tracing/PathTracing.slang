@@ -508,7 +508,7 @@ void PathTrace(uint3 id : SV_DispatchThreadID) {
         float3 L = sampleSunDirection(rng);
         float3 l = mul(frame, L);
         if (l.z > 0.0 && dot(L, geometricNormal) > 0.0 && !isOccluded(tlas, ray.Origin, L, 1e6, rng)) {
-            float3 direct = surface.evaluate(v, l) * l.z * DirectionalLight.color * 10.0;
+            float3 direct = surface.evaluate(v, l) * l.z * DirectionalLight.color;
             radiance += clampIndirect(throughput * direct, bounce);
         }
 

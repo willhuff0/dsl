@@ -2,7 +2,7 @@
 
 #include "renderer/Renderer.hpp"
 #include "renderer/raytracing/IRaytracingScene.hpp"
-#include "BindingProvider.hpp"
+#include "utils/BindingProvider.hpp"
 
 #include <utility>
 #include <optional>

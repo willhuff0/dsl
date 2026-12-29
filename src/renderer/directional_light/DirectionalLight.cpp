@@ -1,4 +1,4 @@
-#include <DirectionalLight.hpp>
+#include <renderer/directional_light/DirectionalLight.hpp>
 
 #include "FlyCamera.hpp"
 

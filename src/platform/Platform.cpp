@@ -1,6 +1,6 @@
-#include "Platform.hpp"
+#include <platform/Platform.hpp>
 
-#include "Window.hpp"
+#include "platform/Window.hpp"
 
 #include <GLFW/glfw3.h>
 

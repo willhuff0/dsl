@@ -1,15 +1,15 @@
 #pragma once
 
-#include <Platform.hpp>
+#include <platform/Platform.hpp>
 #include <dvk/dvk.hpp>
 
-#include "HotReload.hpp"
+#include "utils/hot_reload/HotReload.hpp"
 #include "FlyCamera.hpp"
 #include "renderer/post_processing/PostProcessing.hpp"
 #include "terrain/Terrain.hpp"
-#include "Skybox.hpp"
-#include "DirectionalLight.hpp"
-#include "Model.hpp"
+#include "renderer/Skybox.hpp"
+#include "renderer/directional_light/DirectionalLight.hpp"
+#include "assets/Model.hpp"
 #include "Gui.hpp"
 #include "renderer/raytracing/HardwareRaytracingScene.hpp"
 #include "renderer/raytracing/PathTracer.hpp"
@@ -55,7 +55,7 @@ private:
     std::vector<std::unique_ptr<Model>> models;
 
     ToneMappingMode toneMappingMode = ToneMappingMode::AgX;
-    AgXLook agXLook = AgXLook::Default;
+    AgXLook agXLook = AgXLook::Punchy;
 
     bool enablePathTracer = false;
     bool enablePathTracerInputToggle = false;

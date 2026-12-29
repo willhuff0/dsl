@@ -2,7 +2,7 @@
 
 #include <dvk/dvk.hpp>
 
-#include "Window.hpp"
+#include "platform/Window.hpp"
 
 class Gui {
 public:

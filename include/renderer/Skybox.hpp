@@ -1,10 +1,10 @@
 #pragma once
 
-#include <DataImage.hpp>
+#include "assets/DataImage.hpp"
 
 #include "Provider.hpp"
-#include "ShaderHotReload.hpp"
-#include "BindingProvider.hpp"
+#include "utils/hot_reload/ShaderHotReload.hpp"
+#include "utils/BindingProvider.hpp"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/matrix_transform.hpp>

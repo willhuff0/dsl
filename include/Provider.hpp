@@ -1,11 +1,11 @@
 #pragma once
 
-#include "Platform.hpp"
+#include "platform/Platform.hpp"
 
 #include <dvk/dvk.hpp>
 #include <glm/glm.hpp>
 
-#include "BindingProvider.hpp"
+#include "utils/BindingProvider.hpp"
 
 class Renderer;
 class BindingProvider;

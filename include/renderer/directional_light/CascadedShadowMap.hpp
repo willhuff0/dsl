@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ShaderHotReload.hpp"
+#include "utils/hot_reload/ShaderHotReload.hpp"
 #include "renderer/Renderer.hpp"
 
 #include <dvk/dvk.hpp>

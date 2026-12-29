@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Provider.hpp"
-#include "HotReload.hpp"
+#include "utils/hot_reload/HotReload.hpp"
 
 #include <dvk/dvk.hpp>
 
@@ -25,7 +25,7 @@ public:
         uint32_t height{};
         float exposure = 1.0f;
         ToneMappingMode toneMappingMode = ToneMappingMode::ACES;
-        AgXLook agXLook = AgXLook::Default;
+        AgXLook agXLook = AgXLook::Punchy;
     };
 
     PostProcessing();

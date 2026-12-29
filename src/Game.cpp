@@ -2,7 +2,7 @@
 
 #include <Provider.hpp>
 #include <utils/Paths.hpp>
-#include <TempImageLoader.hpp>
+#include <assets/ImageLoader.hpp>
 
 #include <imgui.h>
 

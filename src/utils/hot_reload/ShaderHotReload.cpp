@@ -1,4 +1,4 @@
-#include <ShaderHotReload.hpp>
+#include <utils/hot_reload/ShaderHotReload.hpp>
 
 #include "utils/Paths.hpp"
 

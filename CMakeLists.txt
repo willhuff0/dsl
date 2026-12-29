@@ -30,29 +30,27 @@ target_include_directories(dsl PRIVATE third-party)
 target_sources(dsl
     PRIVATE
         src/main.cpp
-        src/Platform.cpp
-        src/Window.cpp
+        src/platform/Platform.cpp
+        src/platform/Window.cpp
         src/Game.cpp
         src/Provider.cpp
         src/utils/RNG.cpp
-        src/TempImageLoader.cpp
+        src/assets/ImageLoader.cpp
         src/FlyCamera.cpp
-        src/Skybox.cpp
+        src/renderer/Skybox.cpp
         src/Node.cpp
-        src/Vehicle.cpp
         src/terrain/Terrain.cpp
         src/terrain/HeightmapGenerator.cpp
-        src/TempModelLoader.cpp
-        src/HotReload.cpp
-        src/ShaderHotReload.cpp
+        src/utils/hot_reload/HotReload.cpp
+        src/utils/hot_reload/ShaderHotReload.cpp
         src/utils/InputStream.cpp
         src/utils/GrowingBuffer.cpp
         src/components/InstanceComponent.cpp
         src/renderer/Renderer.cpp
-        src/Model.cpp
+        src/assets/Model.cpp
         src/Gui.cpp
-        src/DirectionalLight.cpp
-        src/CascadedShadowMap.cpp
+        src/renderer/directional_light/DirectionalLight.cpp
+        src/renderer/directional_light/CascadedShadowMap.cpp
         src/renderer/raytracing/HardwareRaytracingScene.cpp
         src/renderer/raytracing/AccelerationStructureArray.cpp
         src/renderer/raytracing/PathTracer.cpp
@@ -62,34 +60,32 @@ target_sources(dsl
     FILE_SET HEADERS
     BASE_DIRS include
     FILES
-        include/Platform.hpp
-        include/Window.hpp
+        include/platform/Platform.hpp
+        include/platform/Window.hpp
         include/Game.hpp
         include/Provider.hpp
         include/utils/Paths.hpp
         include/utils/RNG.hpp
         include/utils/ObserverPattern.hpp
-        include/DataImage.hpp
-        include/TempImageLoader.hpp
+        include/assets/DataImage.hpp
+        include/assets/ImageLoader.hpp
         include/FlyCamera.hpp
-        include/Skybox.hpp
+        include/renderer/Skybox.hpp
         include/Node.hpp
-        include/Vehicle.hpp
         include/terrain/Terrain.hpp
         include/terrain/HeightmapGenerator.hpp
-        include/TempModelLoader.hpp
-        include/HotReload.hpp
-        include/ShaderHotReload.hpp
+        include/utils/hot_reload/HotReload.hpp
+        include/utils/hot_reload/ShaderHotReload.hpp
         include/utils/InputStream.hpp
         include/utils/Serialization.hpp
         include/utils/GrowingBuffer.hpp
         include/components/InstanceComponent.hpp
         include/renderer/Renderer.hpp
-        include/Model.hpp
+        include/assets/Model.hpp
         include/Gui.hpp
-        include/DirectionalLight.hpp
-        include/CascadedShadowMap.hpp
-        include/BindingProvider.hpp
+        include/renderer/directional_light/DirectionalLight.hpp
+        include/renderer/directional_light/CascadedShadowMap.hpp
+        include/utils/BindingProvider.hpp
         include/renderer/MeshDesc.hpp
         include/renderer/raytracing/IRaytracingScene.hpp
         include/renderer/raytracing/HardwareRaytracingScene.hpp

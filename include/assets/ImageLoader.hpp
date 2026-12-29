@@ -1,6 +1,6 @@
 #pragma once
 
-#include <DataImage.hpp>
+#include "assets/DataImage.hpp"
 
 #include <dvk/dvk.hpp>
 

@@ -1,9 +1,9 @@
-#include <Model.hpp>
+#include <assets/Model.hpp>
 
-#include "TempImageLoader.hpp"
+#include "assets/ImageLoader.hpp"
 #include "components/InstanceComponent.hpp"
 #include "utils/Paths.hpp"
-#include "ShaderHotReload.hpp"
+#include "utils/hot_reload/ShaderHotReload.hpp"
 
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>

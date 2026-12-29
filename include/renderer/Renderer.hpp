@@ -1,9 +1,9 @@
 #pragma once
 
 #include "utils/GrowingBuffer.hpp"
-#include "ShaderHotReload.hpp"
+#include "utils/hot_reload/ShaderHotReload.hpp"
 #include "Provider.hpp"
-#include "BindingProvider.hpp"
+#include "utils/BindingProvider.hpp"
 #include "renderer/MeshDesc.hpp"
 #include "renderer/raytracing/IRaytracingScene.hpp"
 

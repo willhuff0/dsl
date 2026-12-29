@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../ShaderHotReload.hpp"
-#include "../BindingProvider.hpp"
+#include "utils/hot_reload/ShaderHotReload.hpp"
+#include "utils/BindingProvider.hpp"
 
 #include <dvk/dvk.hpp>
 

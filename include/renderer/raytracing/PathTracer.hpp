@@ -1,7 +1,7 @@
 #pragma once
 
-#include "BindingProvider.hpp"
-#include "HotReload.hpp"
+#include "utils/BindingProvider.hpp"
+#include "utils/hot_reload/HotReload.hpp"
 
 #include <dvk/dvk.hpp>
 
