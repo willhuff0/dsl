@@ -41,4 +41,6 @@
 
 #define PATH_TRACER_SHADER_PATH "/path_tracing/PathTracing"
 
+#define POST_PROCESSING_BLOOM_BLEND_SHADER_PATH "/post_processing/bloom/Blend"
+#define POST_PROCESSING_BLOOM_BLUR_SHADER_PATH "/post_processing/bloom/Blur"
 #define POST_PROCESSING_COLOR_CORRECTION_SHADER_PATH "/post_processing/ColorCorrection"

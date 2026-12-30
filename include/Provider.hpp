@@ -7,6 +7,12 @@
 
 #include "utils/BindingProvider.hpp"
 
+struct ImageBarrierSide {
+    vk::ImageLayout layout;
+    vk::PipelineStageFlags2 stage;
+    vk::AccessFlags2 access;
+};
+
 class Renderer;
 class BindingProvider;
 class IRaytracingScene;

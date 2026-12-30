@@ -29,7 +29,7 @@ void RasterRenderPath::ResizeRenderTexture(glm::uvec2 newSize) {
     }
 }
 
-void RasterRenderPath::Render(
+ImageBarrierSide RasterRenderPath::Render(
     dvk::CommandBuffer& commandBuffer,
     uint32_t frameIndex,
     const dvk::TextureView::Ref& dst,
@@ -77,12 +77,9 @@ void RasterRenderPath::Render(
 
     commandBuffer.EndRendering();
 
-    commandBuffer.InsertBarriers()
-        .AddImageBarrier()
-            .SetImage(dst->GetTexture())
-            .SetLayout(vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::eGeneral)
-            .SetStages(vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::PipelineStageFlagBits2::eComputeShader)
-            .SetAccess(vk::AccessFlagBits2::eColorAttachmentWrite, vk::AccessFlagBits2::eShaderStorageRead)
-            .FinishImageBarrier()
-        .FinishBarriers();
+    return ImageBarrierSide {
+        .layout = vk::ImageLayout::eColorAttachmentOptimal,
+        .stage = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        .access = vk::AccessFlagBits2::eColorAttachmentWrite,
+    };
 }

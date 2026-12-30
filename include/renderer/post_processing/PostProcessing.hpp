@@ -1,7 +1,8 @@
 #pragma once
 
 #include "Provider.hpp"
-#include "utils/hot_reload/HotReload.hpp"
+#include "utils/hot_reload/ShaderHotReload.hpp"
+#include "renderer/post_processing/Bloom.hpp"
 
 #include <dvk/dvk.hpp>
 
@@ -34,14 +35,18 @@ public:
 
     dvk::TextureView::Ref GetRenderTextureView(uint32_t frameIndex);
 
-    void Render(
+    ImageBarrierSide Render(
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
-        PushConstants pc);
-    void BlitToSurface(
+        ImageBarrierSide inputTexturePrevious,
+        PushConstants pc,
+        bool enableBloom);
+    ImageBarrierSide BlitToSurface(
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
-        const vk::Image& surfaceImage);
+        ImageBarrierSide inputTexturePrevious,
+        const vk::Image& surfaceImage,
+        ImageBarrierSide surfaceImagePrevious);
 
 private:
     dvk::BindSetLayout::Ref _bindSetLayout;
@@ -53,4 +58,6 @@ private:
 
     Watcher _colorCorrectionWatcher;
     dvk::ComputePipeline::Ref _colorCorrectionPipeline;
+
+    Bloom _bloom;
 };

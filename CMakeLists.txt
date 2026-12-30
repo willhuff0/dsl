@@ -56,6 +56,7 @@ target_sources(dsl
         src/renderer/raytracing/PathTracer.cpp
         src/renderer/post_processing/PostProcessing.cpp
         src/renderer/RasterRenderPath.cpp
+        src/renderer/post_processing/Bloom.cpp
     PUBLIC
     FILE_SET HEADERS
     BASE_DIRS include
@@ -93,6 +94,7 @@ target_sources(dsl
         include/renderer/raytracing/PathTracer.hpp
         include/renderer/post_processing/PostProcessing.hpp
         include/renderer/RasterRenderPath.hpp
+        include/renderer/post_processing/Bloom.hpp
 )
 
 target_include_directories(dsl

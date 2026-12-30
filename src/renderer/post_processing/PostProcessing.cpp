@@ -1,6 +1,5 @@
 #include <renderer/post_processing/PostProcessing.hpp>
 
-#include "utils/hot_reload/ShaderHotReload.hpp"
 #include "utils/Paths.hpp"
 
 PostProcessing::PostProcessing() {
@@ -53,40 +52,79 @@ void PostProcessing::ResizeRenderTexture(glm::uvec2 newSize) {
                 .FinishTexture()
             .Update(_bindSet[i]);
     }
+
+    _bloom.ResizeRenderTexture(newSize, _inputTextureView);
 }
 
 dvk::TextureView::Ref PostProcessing::GetRenderTextureView(uint32_t frameIndex) {
     return _inputTextureView[frameIndex];
 }
 
-void PostProcessing::Render(
+ImageBarrierSide PostProcessing::Render(
     dvk::CommandBuffer& commandBuffer,
     uint32_t frameIndex,
-    PushConstants pc
+    ImageBarrierSide inputTexturePrevious,
+    PushConstants pc,
+    bool enableBloom
 ) {
     commandBuffer.BeginRegion("Post Processing");
 
-    auto extent = _inputTextureView[frameIndex]->GetTexture()->GetExtent();
+    if (enableBloom) {
+        inputTexturePrevious = _bloom.Render(
+            commandBuffer,
+            frameIndex,
+            _inputTextureView[frameIndex]->GetTexture(),
+            inputTexturePrevious,
+            0.04f,
+            0.005f);
+    }
+
+    commandBuffer.BeginRegion("Color Correction");
+
+    commandBuffer.InsertBarriers()
+        .AddImageBarrier()
+            .SetImage(_inputTextureView[frameIndex]->GetTexture())
+            .SetLayout(inputTexturePrevious.layout, vk::ImageLayout::eGeneral)
+            .SetStages(inputTexturePrevious.stage, vk::PipelineStageFlagBits2::eComputeShader)
+            .SetAccess(inputTexturePrevious.access, vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite)
+            .FinishImageBarrier()
+        .FinishBarriers();
 
     commandBuffer.SetComputePipeline(_colorCorrectionPipeline);
     commandBuffer.SetBindSet(0, _bindSet[frameIndex]);
     commandBuffer.PushConstant(0, vk::ShaderStageFlagBits::eCompute, pc);
+    auto extent = _inputTextureView[frameIndex]->GetTexture()->GetExtent();
     commandBuffer.Dispatch((extent.width + 31) / 32, (extent.height + 31) / 32);
+    commandBuffer.EndRegion();
 
     commandBuffer.EndRegion();
+
+    return ImageBarrierSide {
+        .layout = vk::ImageLayout::eGeneral,
+        .stage = vk::PipelineStageFlagBits2::eComputeShader,
+        .access = vk::AccessFlagBits2::eShaderStorageWrite,
+    };
 }
 
-void PostProcessing::BlitToSurface(
+ImageBarrierSide PostProcessing::BlitToSurface(
     dvk::CommandBuffer& commandBuffer,
     uint32_t frameIndex,
-    const vk::Image& surfaceImage
+    ImageBarrierSide inputTexturePrevious,
+    const vk::Image& surfaceImage,
+    ImageBarrierSide surfaceImagePrevious
 ) {
     commandBuffer.InsertBarriers()
         .AddImageBarrier()
             .SetImage(_inputTextureView[frameIndex]->GetTexture())
-            .SetLayout(vk::ImageLayout::eGeneral, vk::ImageLayout::eTransferSrcOptimal)
-            .SetAccess(vk::AccessFlagBits2::eShaderStorageWrite, vk::AccessFlagBits2::eTransferRead)
-            .SetStages(vk::PipelineStageFlagBits2::eComputeShader, vk::PipelineStageFlagBits2::eTransfer)
+            .SetLayout(inputTexturePrevious.layout, vk::ImageLayout::eTransferSrcOptimal)
+            .SetStages(inputTexturePrevious.stage, vk::PipelineStageFlagBits2::eTransfer)
+            .SetAccess(inputTexturePrevious.access, vk::AccessFlagBits2::eTransferRead)
+            .FinishImageBarrier()
+        .AddImageBarrier()
+            .SetImage(surfaceImage)
+            .SetLayout(surfaceImagePrevious.layout, vk::ImageLayout::eTransferDstOptimal)
+            .SetStages(surfaceImagePrevious.stage, vk::PipelineStageFlagBits2::eTransfer)
+            .SetAccess(surfaceImagePrevious.access, vk::AccessFlagBits2::eTransferWrite)
             .FinishImageBarrier()
         .FinishBarriers();
 
@@ -95,4 +133,10 @@ void PostProcessing::BlitToSurface(
         .SetDst(surfaceImage)
         .SetFullColorRegion()
         .FinishImageBlit();
+
+    return ImageBarrierSide {
+        .layout = vk::ImageLayout::eTransferDstOptimal,
+        .stage = vk::PipelineStageFlagBits2::eTransfer,
+        .access = vk::AccessFlagBits2::eTransferWrite,
+    };
 }

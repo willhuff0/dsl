@@ -10,7 +10,7 @@ class RasterRenderPath {
 public:
     void ResizeRenderTexture(glm::uvec2 newSize);
 
-    void Render(
+    ImageBarrierSide Render(
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
         const dvk::TextureView::Ref& dst,

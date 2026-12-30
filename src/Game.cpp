@@ -60,6 +60,15 @@ void Game::MainLoop() {
         enablePathTracerInputToggle = false;
     }
 
+    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_B)) {
+        if (!enableBloomInputToggle) {
+            enableBloom = !enableBloom;
+            enableBloomInputToggle = true;
+        }
+    } else {
+        enableBloomInputToggle = false;
+    }
+
     if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_1)) toneMappingMode = ToneMappingMode::Linear;
     if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_2)) toneMappingMode = ToneMappingMode::Reinhard;
     if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_3)) toneMappingMode = ToneMappingMode::ACES;
@@ -101,9 +110,10 @@ void Game::MainLoop() {
 
     auto renderTextureView = postProcessing->GetRenderTextureView(frameIndex);
 
+    ImageBarrierSide renderTexturePrevious;
     if (enablePathTracer) {
         const float tanHalfFov = std::tan(flyCamera.GetFovRad() * 0.5f);
-        pathTracer->Render(
+        renderTexturePrevious = pathTracer->Render(
             commandBuffer,
             frameIndex,
             skybox.get(),
@@ -124,7 +134,7 @@ void Game::MainLoop() {
             }
         );
     } else {
-        rasterRenderPath->Render(
+        renderTexturePrevious = rasterRenderPath->Render(
             commandBuffer,
             frameIndex,
             renderTextureView,
@@ -141,12 +151,17 @@ void Game::MainLoop() {
     }
     commandBuffer.EndRegion();
 
-    postProcessing->Render(commandBuffer, frameIndex, PostProcessing::PushConstants {
-        .width = presenter.GetExtent().width,
-        .height = presenter.GetExtent().height,
-        .toneMappingMode = toneMappingMode,
-        .agXLook = agXLook,
-    });
+    renderTexturePrevious = postProcessing->Render(
+        commandBuffer,
+        frameIndex,
+        renderTexturePrevious,
+        PostProcessing::PushConstants {
+            .width = presenter.GetExtent().width,
+            .height = presenter.GetExtent().height,
+            .toneMappingMode = toneMappingMode,
+            .agXLook = agXLook,
+        },
+        enableBloom);
     gui->Render();
 
     commandBuffer.BeginRegion("Blit");
@@ -158,34 +173,34 @@ void Game::MainLoop() {
         default:
             break;
     }
-    commandBuffer.InsertBarriers()
-        .AddImageBarrier()
-            .SetImage(surfaceImage)
-            .SetLayout(vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal)
-            .SetStages({}, vk::PipelineStageFlagBits2::eTransfer)
-            .SetAccess({}, vk::AccessFlagBits2::eTransferWrite)
-            .FinishImageBarrier()
-        .FinishBarriers();
-    postProcessing->BlitToSurface(commandBuffer, frameIndex, surfaceImage);
 
-    commandBuffer.InsertBarriers()
-        .AddImageBarrier()
-            .SetImage(surfaceImage)
-            .SetLayout(vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eColorAttachmentOptimal)
-            .SetStages(vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eColorAttachmentOutput)
-            .SetAccess(vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eColorAttachmentWrite)
-            .FinishImageBarrier()
-        .FinishBarriers();
-    gui->BlitToSurface(commandBuffer, surfaceImageView, presenter.GetExtent());
+    ImageBarrierSide surfaceImagePrevious {
+        .layout = vk::ImageLayout::eUndefined,
+        .stage = {},
+        .access = {},
+    };
+    surfaceImagePrevious = postProcessing->BlitToSurface(
+        commandBuffer,
+        frameIndex,
+        renderTexturePrevious,
+        surfaceImage,
+        surfaceImagePrevious);
+
+    surfaceImagePrevious = gui->BlitToSurface(
+        commandBuffer,
+        surfaceImage,
+        surfaceImageView,
+        surfaceImagePrevious,
+        presenter.GetExtent());
 
     commandBuffer.EndRegion();
 
     commandBuffer.InsertBarriers()
         .AddImageBarrier()
             .SetImage(surfaceImage)
-            .SetLayout(vk::ImageLayout::eColorAttachmentOptimal, vk::ImageLayout::ePresentSrcKHR)
-            .SetStages(vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::PipelineStageFlagBits2::eBottomOfPipe)
-            .SetAccess(vk::AccessFlagBits2::eColorAttachmentWrite, {})
+            .SetLayout(surfaceImagePrevious.layout, vk::ImageLayout::ePresentSrcKHR)
+            .SetStages(surfaceImagePrevious.stage, vk::PipelineStageFlagBits2::eBottomOfPipe)
+            .SetAccess(surfaceImagePrevious.access, {})
             .FinishImageBarrier()
         .FinishBarriers();
 

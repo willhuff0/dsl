@@ -1,8 +1,9 @@
 #pragma once
 
-#include <dvk/dvk.hpp>
-
 #include "platform/Window.hpp"
+#include "Provider.hpp"
+
+#include <dvk/dvk.hpp>
 
 class Gui {
 public:
@@ -14,7 +15,12 @@ public:
     void BeginFrame();
     
     void Render();
-    void BlitToSurface(dvk::CommandBuffer& commandBuffer, const vk::raii::ImageView& surfaceImageView, vk::Extent2D surfaceExtent);
+    ImageBarrierSide BlitToSurface(
+        dvk::CommandBuffer& commandBuffer,
+        const vk::Image& surfaceImage,
+        const vk::raii::ImageView& surfaceImageView,
+        ImageBarrierSide surfaceImagePrevious,
+        vk::Extent2D surfaceExtent);
 
     void DrawFpsOverlay();
 

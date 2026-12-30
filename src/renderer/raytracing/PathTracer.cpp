@@ -1,6 +1,5 @@
 #include <renderer/raytracing/PathTracer.hpp>
 
-#include "Provider.hpp"
 #include "renderer/Renderer.hpp"
 #include "utils/Paths.hpp"
 
@@ -63,7 +62,7 @@ void PathTracer::ResizeRenderTexture(glm::uvec2 newSize) {
     _hasHistory = false;
 }
 
-void PathTracer::Render(
+ImageBarrierSide PathTracer::Render(
     dvk::CommandBuffer& commandBuffer,
     uint32_t frameIndex,
     BindingProvider* environmentProvider,
@@ -121,16 +120,13 @@ void PathTracer::Render(
         .SetFullColorRegion()
         .FinishImageBlit();
 
-    commandBuffer.InsertBarriers()
-        .AddImageBarrier()
-            .SetImage(dst)
-            .SetLayout(vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eGeneral)
-            .SetStages(vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eComputeShader)
-            .SetAccess(vk::AccessFlagBits2::eTransferWrite, vk::AccessFlagBits2::eShaderStorageRead)
-            .FinishImageBarrier()
-        .FinishBarriers();
-
     commandBuffer.EndRegion();
 
     _hasHistory = true;
+
+    return ImageBarrierSide {
+        .layout = vk::ImageLayout::eTransferDstOptimal,
+        .stage = vk::PipelineStageFlagBits2::eTransfer,
+        .access = vk::AccessFlagBits2::eTransferWrite,
+    };
 }

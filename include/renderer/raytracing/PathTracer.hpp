@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Provider.hpp"
 #include "utils/BindingProvider.hpp"
 #include "utils/hot_reload/HotReload.hpp"
 
@@ -28,7 +29,7 @@ public:
 
     void ResizeRenderTexture(glm::uvec2 newSize);
 
-    void Render(
+    ImageBarrierSide Render(
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
         BindingProvider* environmentProvider,

@@ -59,4 +59,7 @@ private:
 
     bool enablePathTracer = false;
     bool enablePathTracerInputToggle = false;
+
+    bool enableBloom = true;
+    bool enableBloomInputToggle = false;
 };

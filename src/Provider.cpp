@@ -48,12 +48,12 @@ void SetupProvider(Platform* platform, dvk::Instance* instance, dvk::Device* dev
 
     bindPool = dvk::BindPool::Create(GetDevice())
         .SetLabel("Global")
-        .SetMaxSets(32)
+        .SetMaxSets(64)
         .AddEntry(vk::DescriptorType::eStorageBuffer, 128)
         .AddEntry(vk::DescriptorType::eUniformBuffer, 128)
-        .AddEntry(vk::DescriptorType::eSampledImage, 64)
         .AddEntry(vk::DescriptorType::eSampler, 32)
-        .AddEntry(vk::DescriptorType::eStorageImage, 2)
+        .AddEntry(vk::DescriptorType::eSampledImage, 64)
+        .AddEntry(vk::DescriptorType::eStorageImage, 64)
         .Build();
 
     sampleCount = getMaxUsableSampleCount();

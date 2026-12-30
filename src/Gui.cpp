@@ -1,6 +1,5 @@
 #include <Gui.hpp>
 
-#include "Provider.hpp"
 #include "utils/Paths.hpp"
 
 #include <imgui.h>
@@ -74,8 +73,24 @@ void Gui::Render() {
     ImGui::Render();
 }
 
-void Gui::BlitToSurface(dvk::CommandBuffer& commandBuffer, const vk::raii::ImageView& surfaceImageView, vk::Extent2D surfaceExtent) {
+ImageBarrierSide Gui::BlitToSurface(
+    dvk::CommandBuffer& commandBuffer,
+    const vk::Image& surfaceImage,
+    const vk::raii::ImageView& surfaceImageView,
+    ImageBarrierSide surfaceImagePrevious,
+    vk::Extent2D surfaceExtent
+) {
     commandBuffer.BeginRegion("GUI");
+
+    commandBuffer.InsertBarriers()
+        .AddImageBarrier()
+            .SetImage(surfaceImage)
+            .SetLayout(surfaceImagePrevious.layout, vk::ImageLayout::eColorAttachmentOptimal)
+            .SetStages(surfaceImagePrevious.stage, vk::PipelineStageFlagBits2::eColorAttachmentOutput)
+            .SetAccess(surfaceImagePrevious.access, vk::AccessFlagBits2::eColorAttachmentWrite)
+            .FinishImageBarrier()
+        .FinishBarriers();
+
     commandBuffer.BeginRendering()
         .SetRenderArea({0, 0}, surfaceExtent)
         .AddColorAttachment()
@@ -86,9 +101,18 @@ void Gui::BlitToSurface(dvk::CommandBuffer& commandBuffer, const vk::raii::Image
     commandBuffer.SetViewport(
         {0.0f, 0.0f},
         {static_cast<float>(surfaceExtent.width), static_cast<float>(surfaceExtent.height)});
+
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), *commandBuffer.GetCommandBuffer());
+
     commandBuffer.EndRendering();
+
     commandBuffer.EndRegion();
+
+    return ImageBarrierSide {
+        .layout = vk::ImageLayout::eColorAttachmentOptimal,
+        .stage = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        .access = vk::AccessFlagBits2::eColorAttachmentWrite,
+    };
 }
 
 void Gui::DrawFpsOverlay() {
