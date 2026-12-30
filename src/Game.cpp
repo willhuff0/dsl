@@ -176,7 +176,7 @@ void Game::MainLoop() {
 
     ImageBarrierSide surfaceImagePrevious {
         .layout = vk::ImageLayout::eUndefined,
-        .stage = {},
+        .stage = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
         .access = {},
     };
     surfaceImagePrevious = postProcessing->BlitToSurface(

@@ -8,7 +8,11 @@ int main() {
     Platform platform;
     auto extensions = platform.GetVulkanRequiredExtensions();
 
-    dvk::Instance instance(extensions);
+    std::vector validationFeatures {
+        vk::ValidationFeatureEnableEXT::eSynchronizationValidation,
+        vk::ValidationFeatureEnableEXT::eBestPractices,
+    };
+    dvk::Instance instance(extensions, "DSL", validationFeatures);
 
     auto window = platform.CreateWindow(1920, 1080, "DSL");
     dvk::Surface surface(instance, window->GetVulkanSurface(instance.GetInstance()));

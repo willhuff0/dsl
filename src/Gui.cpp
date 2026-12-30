@@ -87,7 +87,7 @@ ImageBarrierSide Gui::BlitToSurface(
             .SetImage(surfaceImage)
             .SetLayout(surfaceImagePrevious.layout, vk::ImageLayout::eColorAttachmentOptimal)
             .SetStages(surfaceImagePrevious.stage, vk::PipelineStageFlagBits2::eColorAttachmentOutput)
-            .SetAccess(surfaceImagePrevious.access, vk::AccessFlagBits2::eColorAttachmentWrite)
+            .SetAccess(surfaceImagePrevious.access, vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite)
             .FinishImageBarrier()
         .FinishBarriers();
 
