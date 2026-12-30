@@ -3,6 +3,7 @@
 
 struct PushConstants {
     float bias;
+    float intensity;
 };
 [[vk::push_constant]] PushConstants pc;
 
@@ -16,7 +17,7 @@ void Blend(uint3 id : SV_DispatchThreadID) {
         return;
 
     float3 baseColor = BaseTexture.Load(id.xy);
-    float3 bloomColor = BloomTexture.Load(id.xy);
+    float3 bloomColor = BloomTexture.Load(id.xy) * pc.intensity;
 
     float3 color = lerp(baseColor, bloomColor, pc.bias);
 

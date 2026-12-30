@@ -1,4 +1,8 @@
-#include "PostProcessing.slang"
+enum AgXLook : uint32_t {
+    Default = 0,
+    Golden = 1,
+    Punchy = 2,
+};
 
 static const float3x3 kAgXInset = float3x3(
     0.842479062253094f,  0.0784335999999992f, 0.0792237451477643f,

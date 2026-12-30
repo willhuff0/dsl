@@ -22,8 +22,6 @@ enum class AgXLook : uint32_t {
 class PostProcessing {
 public:
     struct PushConstants {
-        uint32_t width{};
-        uint32_t height{};
         float exposure = 1.0f;
         ToneMappingMode toneMappingMode = ToneMappingMode::ACES;
         AgXLook agXLook = AgXLook::Punchy;
@@ -38,9 +36,7 @@ public:
     ImageBarrierSide Render(
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
-        ImageBarrierSide inputTexturePrevious,
-        PushConstants pc,
-        bool enableBloom);
+        ImageBarrierSide inputTexturePrevious);
     ImageBarrierSide BlitToSurface(
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
@@ -59,5 +55,8 @@ private:
     Watcher _colorCorrectionWatcher;
     dvk::ComputePipeline::Ref _colorCorrectionPipeline;
 
+    PushConstants _pc;
+
     Bloom _bloom;
+    const bool& _enableBloom;
 };

@@ -54,12 +54,5 @@ private:
     std::unique_ptr<ModelLoader> modelLoader = nullptr;
     std::vector<std::unique_ptr<Model>> models;
 
-    ToneMappingMode toneMappingMode = ToneMappingMode::AgX;
-    AgXLook agXLook = AgXLook::Punchy;
-
-    bool enablePathTracer = false;
-    bool enablePathTracerInputToggle = false;
-
-    bool enableBloom = true;
-    bool enableBloomInputToggle = false;
+    const bool& enablePathTracer;
 };

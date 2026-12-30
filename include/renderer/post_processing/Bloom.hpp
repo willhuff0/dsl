@@ -5,7 +5,7 @@
 
 #include <dvk/dvk.hpp>
 
-constexpr uint32_t MAX_BLOOM_BLUR_MIP_LEVELS = 5;
+constexpr uint32_t MAX_BLOOM_BLUR_MIP_LEVELS = 12;
 
 class Bloom {
 public:
@@ -15,6 +15,7 @@ public:
     };
     struct BlendPushConstants {
         float bias;
+        float intensity;
     };
 
     Bloom();
@@ -27,9 +28,7 @@ public:
         dvk::CommandBuffer& commandBuffer,
         uint32_t frameIndex,
         dvk::Texture::Ref& dst,
-        ImageBarrierSide dstPrevious,
-        float bias,
-        float filterRadius);
+        ImageBarrierSide dstPrevious);
 
 private:
     dvk::BindSetLayout::Ref _samplerBindSetLayout;
@@ -55,4 +54,9 @@ private:
 
     dvk::TextureView::Refs<FRAMES_IN_FLIGHT> _blendTextureView;
     dvk::BindSet::Refs<FRAMES_IN_FLIGHT> _blendBindSet;
+
+    const float& _filterRadius;
+    const float& _bias;
+    const float& _intensity;
+    int _sampleSteps;
 };

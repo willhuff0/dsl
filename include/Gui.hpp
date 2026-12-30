@@ -23,6 +23,7 @@ public:
         vk::Extent2D surfaceExtent);
 
     void DrawFpsOverlay();
+    void DrawSettings();
 
 private:
     dvk::BindPool::Ref _bindPool;

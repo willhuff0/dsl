@@ -1,8 +1,19 @@
 #include <renderer/post_processing/PostProcessing.hpp>
 
 #include "utils/Paths.hpp"
+#include "Provider.hpp"
+#include "settings/Settings.hpp"
+#include "settings/SettingsProperties.hpp"
 
-PostProcessing::PostProcessing() {
+PostProcessing::PostProcessing()
+    : _enableBloom(GetSettings().RegisterSetting(SettingsRegisterInfo<bool> {
+        .categoryKey = "bloom",
+        .categoryDisplayName = "Bloom",
+        .key = "enableBloom",
+        .displayName = "Enable Bloom",
+        .defaultValue = true,
+    }))
+{
     _bindSetLayout = dvk::BindSetLayout::Create(GetDevice())
         .SetLabel("[PP] Bind Set Layout")
         .AddEntry(0)
@@ -28,6 +39,54 @@ PostProcessing::PostProcessing() {
             .SetLabel("[PP] Color Correction Pipeline")
             .SetStage(shader, "Main").FinishStage()
             .Build();
+    });
+
+    GetSettings().RegisterSetting(SettingsRegisterInfo<float, ScalarSettingsProperties<float>> {
+        .categoryKey = "toneMapping",
+        .categoryDisplayName = "Tone Mapping",
+        .key = "exposure",
+        .displayName = "Exposure",
+        .defaultValue = 1.0,
+        .properties = ScalarSettingsProperties<float> {
+            .minValue = -10.0f,
+            .maxValue = 20.0f
+        },
+        .callback = [this](const auto& value) {
+            _pc.exposure = value;
+        },
+    });
+    GetSettings().RegisterSetting(SettingsRegisterInfo<int, EnumSettingsProperties> {
+        .categoryKey = "toneMapping",
+        .key = "mode",
+        .displayName = "Tone Mapping Mode",
+        .defaultValue = static_cast<int>(ToneMappingMode::AgX),
+        .properties = EnumSettingsProperties {
+            .enumeratorDisplayNames = {
+                "Linear",
+                "Reinhard",
+                "ACES",
+                "AgX",
+            },
+        },
+        .callback = [this](const auto& value) {
+            _pc.toneMappingMode = static_cast<ToneMappingMode>(value);
+        },
+    });
+    GetSettings().RegisterSetting(SettingsRegisterInfo<int, EnumSettingsProperties> {
+        .categoryKey = "toneMapping",
+        .key = "agXLook",
+        .displayName = "AgX Look",
+        .defaultValue = static_cast<int>(AgXLook::Punchy),
+        .properties = EnumSettingsProperties {
+            .enumeratorDisplayNames = {
+                "Default",
+                "Golden",
+                "Punchy",
+            },
+        },
+        .callback = [this](const auto& value) {
+            _pc.agXLook = static_cast<AgXLook>(value);
+        },
     });
 }
 
@@ -63,20 +122,16 @@ dvk::TextureView::Ref PostProcessing::GetRenderTextureView(uint32_t frameIndex) 
 ImageBarrierSide PostProcessing::Render(
     dvk::CommandBuffer& commandBuffer,
     uint32_t frameIndex,
-    ImageBarrierSide inputTexturePrevious,
-    PushConstants pc,
-    bool enableBloom
+    ImageBarrierSide inputTexturePrevious
 ) {
     commandBuffer.BeginRegion("Post Processing");
 
-    if (enableBloom) {
+    if (_enableBloom) {
         inputTexturePrevious = _bloom.Render(
             commandBuffer,
             frameIndex,
             _inputTextureView[frameIndex]->GetTexture(),
-            inputTexturePrevious,
-            0.04f,
-            0.005f);
+            inputTexturePrevious);
     }
 
     commandBuffer.BeginRegion("Color Correction");
@@ -92,7 +147,7 @@ ImageBarrierSide PostProcessing::Render(
 
     commandBuffer.SetComputePipeline(_colorCorrectionPipeline);
     commandBuffer.SetBindSet(0, _bindSet[frameIndex]);
-    commandBuffer.PushConstant(0, vk::ShaderStageFlagBits::eCompute, pc);
+    commandBuffer.PushConstant(0, vk::ShaderStageFlagBits::eCompute, _pc);
     auto extent = _inputTextureView[frameIndex]->GetTexture()->GetExtent();
     commandBuffer.Dispatch((extent.width + 31) / 32, (extent.height + 31) / 32);
     commandBuffer.EndRegion();

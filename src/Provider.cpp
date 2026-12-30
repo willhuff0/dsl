@@ -3,6 +3,7 @@
 #include "renderer/Renderer.hpp"
 #include "renderer/raytracing/IRaytracingScene.hpp"
 #include "utils/BindingProvider.hpp"
+#include "settings/Settings.hpp"
 
 #include <utility>
 #include <optional>
@@ -24,6 +25,7 @@ static dvk::BindSet::Ref debugTextureBindSet;
 static dvk::TextureView::Ref debugTextureView;
 
 static std::optional<Renderer> renderer;
+static std::optional<Settings> settings;
 
 static vk::SampleCountFlagBits getMaxUsableSampleCount() {
     vk::PhysicalDeviceProperties physicalDeviceProperties = GetDevice().GetPhysicalDevice().getProperties();
@@ -48,12 +50,12 @@ void SetupProvider(Platform* platform, dvk::Instance* instance, dvk::Device* dev
 
     bindPool = dvk::BindPool::Create(GetDevice())
         .SetLabel("Global")
-        .SetMaxSets(64)
+        .SetMaxSets(128)
         .AddEntry(vk::DescriptorType::eStorageBuffer, 128)
         .AddEntry(vk::DescriptorType::eUniformBuffer, 128)
         .AddEntry(vk::DescriptorType::eSampler, 32)
         .AddEntry(vk::DescriptorType::eSampledImage, 64)
-        .AddEntry(vk::DescriptorType::eStorageImage, 64)
+        .AddEntry(vk::DescriptorType::eStorageImage, 96)
         .Build();
 
     sampleCount = getMaxUsableSampleCount();
@@ -66,6 +68,8 @@ void SetupProvider(Platform* platform, dvk::Instance* instance, dvk::Device* dev
             .FinishEntry()
         .Build();
     debugTextureBindSet = dvk::BindSet::Create(GetDevice(), GetBindPool(), debugTextureBindSetLayout, "Debug Texture Blit");
+
+    settings.emplace();
 }
 
 void SetupRenderer(std::shared_ptr<IRaytracingScene> raytracingScene, BindingProvider* cameraProvider) {
@@ -74,6 +78,7 @@ void SetupRenderer(std::shared_ptr<IRaytracingScene> raytracingScene, BindingPro
 
 void FreeProvider() {
     renderer = std::nullopt;
+    settings = std::nullopt;
 
     debugTextureBindSetLayout = nullptr;
     debugTextureBindSet = nullptr;
@@ -110,3 +115,6 @@ Renderer& GetRenderer() {
     return renderer.value();
 }
 
+Settings& GetSettings() {
+    return settings.value();
+}

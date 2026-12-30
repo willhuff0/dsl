@@ -9,14 +9,25 @@
 #include <utility>
 #include <filesystem>
 
+#include "settings/Settings.hpp"
+#include "settings/SettingsProperties.hpp"
+
 constexpr std::chrono::milliseconds MIN_SHADER_RECOMPILE_INTERVAL(500);
 
 Game::Game(Platform* platform, Window::Ref window, dvk::Surface& surface, dvk::Presenter& presenter)
-    : platform(platform),
-      window(std::move(window)),
-      surface(surface),
-      presenter(presenter),
-      flyCamera(static_cast<GLFWwindow*>(this->window->GetNativeHandle()), glm::vec3(0.0f, 0.5f, 10.0f)) {
+  : platform(platform),
+    window(std::move(window)),
+    surface(surface),
+    presenter(presenter),
+    flyCamera(static_cast<GLFWwindow*>(this->window->GetNativeHandle()), glm::vec3(0.0f, 0.5f, 10.0f)),
+    enablePathTracer(GetSettings().RegisterSetting(SettingsRegisterInfo<bool> {
+        .categoryKey = "renderer",
+        .categoryDisplayName = "Renderer",
+        .key = "enablePathTracer",
+        .displayName = "Enable Path Tracer",
+        .defaultValue = true,
+    }))
+{
     gui = std::make_unique<Gui>(static_cast<GLFWwindow*>(this->window->GetNativeHandle()), presenter);
     postProcessing = std::make_unique<PostProcessing>();
     skybox = std::make_unique<Skybox>(Skybox::FromEquirectangularMap(&flyCamera, LoadHDRI(SKYBOX_HDRI_PATH)));
@@ -51,32 +62,6 @@ void Game::MainLoop() {
     // Tick
     flyCamera.Tick();
 
-    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_P)) {
-        if (!enablePathTracerInputToggle) {
-            enablePathTracer = !enablePathTracer;
-            enablePathTracerInputToggle = true;
-        }
-    } else {
-        enablePathTracerInputToggle = false;
-    }
-
-    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_B)) {
-        if (!enableBloomInputToggle) {
-            enableBloom = !enableBloom;
-            enableBloomInputToggle = true;
-        }
-    } else {
-        enableBloomInputToggle = false;
-    }
-
-    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_1)) toneMappingMode = ToneMappingMode::Linear;
-    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_2)) toneMappingMode = ToneMappingMode::Reinhard;
-    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_3)) toneMappingMode = ToneMappingMode::ACES;
-    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_4)) toneMappingMode = ToneMappingMode::AgX;
-    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_8)) agXLook = AgXLook::Default;
-    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_9)) agXLook = AgXLook::Golden;
-    if (glfwGetKey(static_cast<GLFWwindow*>(window->GetNativeHandle()), GLFW_KEY_0)) agXLook = AgXLook::Punchy;
-
     // Draw
     auto& onSurfaceReadySemaphore = GetCommandEncoder().WaitForNextFrame();
     auto [frameIndex, commandBuffer] = GetCommandEncoder().GetNextFrame();
@@ -84,6 +69,7 @@ void Game::MainLoop() {
     HotReload::Attempt(frameIndex, GetDevice());
     gui->BeginFrame();
     gui->DrawFpsOverlay();
+    gui->DrawSettings();
 
     flyCamera.UpdateUniforms(frameIndex);
     // terrain->Update(flyCamera.GetPos(), commandBuffer);
@@ -154,14 +140,7 @@ void Game::MainLoop() {
     renderTexturePrevious = postProcessing->Render(
         commandBuffer,
         frameIndex,
-        renderTexturePrevious,
-        PostProcessing::PushConstants {
-            .width = presenter.GetExtent().width,
-            .height = presenter.GetExtent().height,
-            .toneMappingMode = toneMappingMode,
-            .agXLook = agXLook,
-        },
-        enableBloom);
+        renderTexturePrevious);
     gui->Render();
 
     commandBuffer.BeginRegion("Blit");

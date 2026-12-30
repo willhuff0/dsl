@@ -1,8 +1,33 @@
 #include <renderer/post_processing/Bloom.hpp>
 
 #include "utils/Paths.hpp"
+#include "settings/Settings.hpp"
+#include "settings/SettingsProperties.hpp"
 
-Bloom::Bloom() {
+Bloom::Bloom()
+    : _filterRadius(GetSettings().RegisterSetting(SettingsRegisterInfo<float, ScalarSettingsProperties<float>> {
+        .categoryKey = "bloom",
+        .categoryDisplayName = "Bloom",
+        .key = "filterRadius",
+        .displayName = "Filter Radius",
+        .defaultValue = 0.005f,
+    })),
+    _bias(GetSettings().RegisterSetting(SettingsRegisterInfo<float, ScalarSettingsProperties<float>> {
+        .categoryKey = "bloom",
+        .key = "bias",
+        .displayName = "Bias",
+        .defaultValue = 0.04f,
+    })),
+    _intensity(GetSettings().RegisterSetting(SettingsRegisterInfo<float, ScalarSettingsProperties<float>> {
+        .categoryKey = "bloom",
+        .key = "intensity",
+        .displayName = "Intensity",
+        .defaultValue = 1.0f,
+        .properties = {
+            .maxValue = 10.0f,
+        },
+    }))
+{
     _samplerBindSetLayout = dvk::BindSetLayout::Create(GetDevice())
         .SetLabel("[PP] Bloom Sampler Bind Set Layout")
         .AddEntry(0)
@@ -87,6 +112,20 @@ Bloom::Bloom() {
     }
 
     _blendBindSet = dvk::BindSet::Create<FRAMES_IN_FLIGHT>(GetDevice(), GetBindPool(), _blendBindSetLayout, "[PP] Bloom Blend Bind Set");
+
+    GetSettings().RegisterSetting(SettingsRegisterInfo<int, IntSettingsProperties<int>> {
+        .categoryKey = "bloom",
+        .key = "sampleSteps",
+        .displayName = "Sample Steps",
+        .defaultValue = 7,
+        .properties = {
+            .minValue = 2,
+            .maxValue = MAX_BLOOM_BLUR_MIP_LEVELS,
+        },
+        .callback = [this](const auto& value) {
+            _sampleSteps = std::clamp<int>(value, 2, MAX_BLOOM_BLUR_MIP_LEVELS);
+        },
+    });
 }
 
 void Bloom::ResizeRenderTexture(
@@ -186,12 +225,11 @@ ImageBarrierSide Bloom::Render(
     dvk::CommandBuffer& commandBuffer,
     uint32_t frameIndex,
     dvk::Texture::Ref& dst,
-    ImageBarrierSide dstPrevious,
-    float bias,
-    float filterRadius
+    ImageBarrierSide dstPrevious
 ) {
     commandBuffer.BeginRegion("Bloom");
 
+    auto mipLevels = std::min(static_cast<int>(_blurMipTextureViews.size()), _sampleSteps);
     auto extent = _blendTextureView[frameIndex]->GetTexture()->GetExtent();
     auto& blurTexture = _blurMipTextureViews[0][frameIndex]->GetTexture();
 
@@ -238,7 +276,7 @@ ImageBarrierSide Bloom::Render(
 
     commandBuffer.SetComputePipeline(_downsamplePipeline);
     commandBuffer.SetBindSet(0, _samplerBindSet);
-    for (uint32_t j = 0; j < _blurMipTextureViews.size() - 1; j++) {
+    for (uint32_t j = 0; j < mipLevels - 1; j++) {
         commandBuffer.SetBindSet(1, _blurMipDownBindSets[j][frameIndex]);
         auto mipSize = _blurMipSizes[j + 1];
         commandBuffer.Dispatch((mipSize.x + 31) / 32, (mipSize.y + 31) / 32);
@@ -260,7 +298,7 @@ ImageBarrierSide Bloom::Render(
     commandBuffer.InsertBarriers()
         .AddImageBarrier()
             .SetImage(blurTexture)
-            .SetMipLevels(0, _blurMipTextureViews.size() - 1)
+            .SetMipLevels(0, mipLevels - 1)
             .SetLayout(vk::ImageLayout::eShaderReadOnlyOptimal, vk::ImageLayout::eGeneral)
             .SetStages(vk::PipelineStageFlagBits2::eComputeShader, vk::PipelineStageFlagBits2::eComputeShader)
             .SetAccess(vk::AccessFlagBits2::eShaderSampledRead, vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite)
@@ -268,11 +306,11 @@ ImageBarrierSide Bloom::Render(
         .FinishBarriers();
 
     commandBuffer.SetComputePipeline(_upsamplePipeline);
-    const uint32_t lastMip = _blurMipTextureViews.size() - 1;
+    const uint32_t lastMip = mipLevels - 1;
     for (uint32_t j = lastMip; j > 0; j--) {
         const auto accumulatedMips = static_cast<float>(lastMip - j + 1);
         commandBuffer.PushConstant(0, vk::ShaderStageFlagBits::eCompute, BlurPushConstants {
-            .filterRadius = filterRadius,
+            .filterRadius = _filterRadius,
             .srcWeight = j == 1 ? 1.0f : accumulatedMips / (accumulatedMips + 1.0f),
         });
         commandBuffer.SetBindSet(1, _blurMipUpBindSets[j - 1][frameIndex]);
@@ -312,7 +350,8 @@ ImageBarrierSide Bloom::Render(
     commandBuffer.SetComputePipeline(_blendPipeline);
     commandBuffer.SetBindSet(0, _blendBindSet[frameIndex]);
     commandBuffer.PushConstant(0, vk::ShaderStageFlagBits::eCompute, BlendPushConstants {
-        .bias = bias,
+        .bias = _bias,
+        .intensity = _intensity,
     });
     commandBuffer.Dispatch((extent.width + 31) / 32, (extent.height + 31) / 32);
 

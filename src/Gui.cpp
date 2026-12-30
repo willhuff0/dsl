@@ -7,6 +7,8 @@
 #include <imgui_impl_glfw.h>
 #include <iostream>
 
+#include "settings/Settings.hpp"
+
 Gui::Gui(GLFWwindow* window, const dvk::Presenter& presenter) {
     _bindPool = dvk::BindPool::Create(GetDevice())
         .SetFlags(vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet)
@@ -144,6 +146,22 @@ void Gui::DrawFpsOverlay() {
     ImGui::SetNextWindowBgAlpha(0.35f);
     if (ImGui::Begin("FPS Overlay", nullptr, windowFlags)) {
         ImGui::Text("%.1f FPS", io.Framerate);
+    }
+    ImGui::End();
+}
+
+void Gui::DrawSettings() {
+    if (ImGui::Begin("Settings", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        const auto& categories = GetSettings().GetCategories();
+        for (const auto& category : categories) {
+            bool isOpen = ImGui::CollapsingHeader(category.displayName.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
+            ImGui::SetItemTooltip(category.key.c_str());
+            if (isOpen) {
+                for (const auto& property : category.properties) {
+                    property->Draw();
+                }
+            }
+        }
     }
     ImGui::End();
 }

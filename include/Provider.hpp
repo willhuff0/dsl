@@ -16,6 +16,7 @@ struct ImageBarrierSide {
 class Renderer;
 class BindingProvider;
 class IRaytracingScene;
+class Settings;
 
 constexpr uint32_t FRAMES_IN_FLIGHT = 2;
 constexpr vk::Format SHADOW_DEPTH_FORMAT = vk::Format::eD32Sfloat;
@@ -46,3 +47,4 @@ const dvk::BindSetLayout::Ref& GetDebugTextureBindSetLayout();
 const dvk::BindSet::Ref& GetDebugTextureBindSet();
 
 Renderer& GetRenderer();
+Settings& GetSettings();

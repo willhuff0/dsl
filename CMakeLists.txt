@@ -57,6 +57,7 @@ target_sources(dsl
         src/renderer/post_processing/PostProcessing.cpp
         src/renderer/RasterRenderPath.cpp
         src/renderer/post_processing/Bloom.cpp
+        src/settings/SettingsGui.cpp
     PUBLIC
     FILE_SET HEADERS
     BASE_DIRS include
@@ -95,6 +96,9 @@ target_sources(dsl
         include/renderer/post_processing/PostProcessing.hpp
         include/renderer/RasterRenderPath.hpp
         include/renderer/post_processing/Bloom.hpp
+        include/settings/Settings.hpp
+        include/settings/SettingsProperties.hpp
+        include/settings/SettingsGui.hpp
 )
 
 target_include_directories(dsl
