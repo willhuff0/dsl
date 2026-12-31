@@ -57,6 +57,6 @@ private:
 
     PushConstants _pc;
 
-    Bloom _bloom;
+    std::optional<Bloom> _bloom;
     const bool& _enableBloom;
 };

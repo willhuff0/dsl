@@ -58,6 +58,7 @@ target_sources(dsl
         src/renderer/RasterRenderPath.cpp
         src/renderer/post_processing/Bloom.cpp
         src/settings/SettingsGui.cpp
+        src/utils/Screenshot.cpp
     PUBLIC
     FILE_SET HEADERS
     BASE_DIRS include
@@ -99,6 +100,7 @@ target_sources(dsl
         include/settings/Settings.hpp
         include/settings/SettingsProperties.hpp
         include/settings/SettingsGui.hpp
+        include/utils/Screenshot.hpp
 )
 
 target_include_directories(dsl

@@ -2,6 +2,9 @@
 
 #include "renderer/Renderer.hpp"
 #include "utils/Paths.hpp"
+#include "Provider.hpp"
+#include "settings/Settings.hpp"
+#include "settings/SettingsProperties.hpp"
 
 PathTracer::PathTracer(
     BindingProvider* environmentProvider,
@@ -38,6 +41,24 @@ PathTracer::PathTracer(
             .Build();
 
         _sampleIndex = 0;
+    });
+
+    GetSettings().RegisterSetting(SettingsRegisterInfo<int, IntSettingsProperties<int>> {
+        .categoryKey = "pathTracing",
+        .categoryDisplayName = "Path Tracing",
+        .key = "maxBounces",
+        .displayName = "Max Bounces",
+        .defaultValue = 4,
+        .properties = IntSettingsProperties<int> {
+            .minValue = 0,
+            .maxValue = 16,
+        },
+        .callback = [this](const auto& maxBounces) {
+            if (maxBounces < _maxBounces) {
+                _sampleIndex = 0;
+            }
+            _maxBounces = maxBounces;
+        }
     });
 }
 
@@ -79,6 +100,7 @@ ImageBarrierSide PathTracer::Render(
     }
     _lastPc = pc;
     pc.sampleIndex = _sampleIndex++;
+    pc.maxBounces = _maxBounces;
 
     commandBuffer.BeginRegion("Path Tracing", glm::vec4(0.6f, 0.6f, 0.4f, 1.0f));
 

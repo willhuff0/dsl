@@ -49,4 +49,6 @@ private:
     uint32_t _sampleIndex = 0;
     bool _hasHistory = false;
     PushConstants _lastPc{};
+
+    uint32_t _maxBounces;
 };

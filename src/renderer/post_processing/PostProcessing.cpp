@@ -88,6 +88,8 @@ PostProcessing::PostProcessing()
             _pc.agXLook = static_cast<AgXLook>(value);
         },
     });
+
+    _bloom.emplace();
 }
 
 void PostProcessing::ResizeRenderTexture(glm::uvec2 newSize) {
@@ -112,7 +114,7 @@ void PostProcessing::ResizeRenderTexture(glm::uvec2 newSize) {
             .Update(_bindSet[i]);
     }
 
-    _bloom.ResizeRenderTexture(newSize, _inputTextureView);
+    _bloom->ResizeRenderTexture(newSize, _inputTextureView);
 }
 
 dvk::TextureView::Ref PostProcessing::GetRenderTextureView(uint32_t frameIndex) {
@@ -127,7 +129,7 @@ ImageBarrierSide PostProcessing::Render(
     commandBuffer.BeginRegion("Post Processing");
 
     if (_enableBloom) {
-        inputTexturePrevious = _bloom.Render(
+        inputTexturePrevious = _bloom->Render(
             commandBuffer,
             frameIndex,
             _inputTextureView[frameIndex]->GetTexture(),

@@ -165,3 +165,14 @@ void Gui::DrawSettings() {
     }
     ImGui::End();
 }
+
+bool Gui::DrawScreenshotCapture() {
+    bool wantsCapture = false;
+
+    if (ImGui::Begin("Screenshot", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        wantsCapture = ImGui::Button("Capture Screenshot");
+    }
+    ImGui::End();
+
+    return wantsCapture;
+}

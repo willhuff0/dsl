@@ -14,6 +14,7 @@
 #include "renderer/raytracing/HardwareRaytracingScene.hpp"
 #include "renderer/raytracing/PathTracer.hpp"
 #include "renderer/RasterRenderPath.hpp"
+#include "utils/Screenshot.hpp"
 
 #include <memory>
 #include <chrono>
@@ -53,6 +54,8 @@ private:
 
     std::unique_ptr<ModelLoader> modelLoader = nullptr;
     std::vector<std::unique_ptr<Model>> models;
+
+    std::unique_ptr<ScreenshotCapturer> screenshotCapturer = nullptr;
 
     const bool& enablePathTracer;
 };
