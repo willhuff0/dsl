@@ -16,7 +16,7 @@ struct SettingsRegisterInfo {
     const std::string& displayName;
     T defaultValue;
     P properties;
-    std::function<void(const T&)> callback = [](const T& _){};
+    std::function<void(T&)> callback = [](T& _){};
 };
 
 template<class T>
@@ -26,7 +26,7 @@ struct SettingsRegisterInfo<T, void> {
     const std::string& key;
     const std::string& displayName;
     T defaultValue;
-    std::function<void(const T&)> callback = [](const T& _){};
+    std::function<void(T&)> callback = [](T& _){};
 };
 
 class Settings {
@@ -44,7 +44,7 @@ public:
         explicit Property(const SettingsRegisterInfo<T, P>& info) requires !std::is_void_v<P>;
         explicit Property(const SettingsRegisterInfo<T>& info) requires std::is_void_v<P>;
 
-        [[nodiscard]] const T& GetValue() const;
+        [[nodiscard]] T& GetValue();
 
         void Draw() override;
 
@@ -54,7 +54,7 @@ public:
         T _value;
         [[no_unique_address]]
         std::conditional_t<std::is_void_v<P>, Empty, P> _properties{};
-        std::function<void(const T&)> _callback;
+        std::function<void(T&)> _callback;
     };
     struct Category {
         std::string key;
@@ -67,7 +67,7 @@ public:
     void RegisterCategory(const std::string& key, const std::string& displayName);
 
     template<class T, class P = void>
-    const T& RegisterSetting(const SettingsRegisterInfo<T, P>& info);
+    T& RegisterSetting(const SettingsRegisterInfo<T, P>& info);
 
 private:
     std::vector<Category> _categories;
@@ -91,9 +91,9 @@ inline void Settings::RegisterCategory(const std::string& key, const std::string
 }
 
 template<class T, class P>
-const T& Settings::RegisterSetting(const SettingsRegisterInfo<T, P>& info) {
+T& Settings::RegisterSetting(const SettingsRegisterInfo<T, P>& info) {
     std::unique_ptr<Property<T, P>> newProperty = std::make_unique<Property<T, P>>(info);
-    const T& value = newProperty->GetValue();
+    T& value = newProperty->GetValue();
 
     auto iter = _keyToCategoryIndex.find(info.categoryKey);
     if (iter == _keyToCategoryIndex.end()) {
@@ -128,6 +128,6 @@ Settings::Property<T, P>::Property(const SettingsRegisterInfo<T>& info) requires
       _callback(std::move(info.callback)) { }
 
 template<class T, class P>
-const T& Settings::Property<T, P>::GetValue() const {
+T& Settings::Property<T, P>::GetValue() {
     return _value;
 }

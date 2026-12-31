@@ -166,13 +166,15 @@ void Gui::DrawSettings() {
     ImGui::End();
 }
 
-bool Gui::DrawScreenshotCapture() {
-    bool wantsCapture = false;
+std::pair<bool, bool> Gui::DrawScreenshotCapture() {
+    bool wantsHDR = false;
+    bool wantsSDR = false;
 
     if (ImGui::Begin("Screenshot", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        wantsCapture = ImGui::Button("Capture Screenshot");
+        wantsHDR = ImGui::Button("Capture HDR");
+        wantsSDR = ImGui::Button("Capture SDR");
     }
     ImGui::End();
 
-    return wantsCapture;
+    return std::make_pair(wantsHDR, wantsSDR);
 }

@@ -24,7 +24,7 @@ public:
 
     void DrawFpsOverlay();
     void DrawSettings();
-    bool DrawScreenshotCapture();
+    std::pair<bool, bool> DrawScreenshotCapture();
 
 private:
     dvk::BindPool::Ref _bindPool;

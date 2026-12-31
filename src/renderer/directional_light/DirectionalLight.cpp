@@ -1,6 +1,7 @@
 #include <renderer/directional_light/DirectionalLight.hpp>
 
 #include "FlyCamera.hpp"
+#include "settings/Settings.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -104,14 +105,10 @@ static glm::mat4 getCascadeViewProjMat(
 
 DirectionalLight::DirectionalLight(
     BindingProvider* cameraProvider,
-    glm::vec3 direction,
-    glm::vec3 color,
     uint32_t shadowMapSize,
     uint32_t cascadeCount,
     std::vector<float> cascadePortions
-) : _direction(direction),
-    _color(color),
-    _shadowMap(cascadeCount, shadowMapSize),
+) : _shadowMap(cascadeCount, shadowMapSize),
     _cascadePortions(std::move(cascadePortions))
 {
     _cameraUniformBuffer = dvk::Buffer::Create(GetDevice())
@@ -175,6 +172,27 @@ DirectionalLight::DirectionalLight(
                 .FinishSampler()
             .Update(_bindSet[i]);
     }
+
+    GetSettings().RegisterSetting(SettingsRegisterInfo<glm::vec3> {
+        .categoryKey = "directionalLight",
+        .categoryDisplayName = "Directional Light",
+        .key = "direction",
+        .displayName = "Direction",
+        .defaultValue = glm::vec3(1.0f, -15.0f, 10.0f),
+        .callback = [this](const auto& direction) {
+            _direction = glm::normalize(-direction);
+        },
+    });
+    GetSettings().RegisterSetting(SettingsRegisterInfo<glm::vec3> {
+        .categoryKey = "directionalLight",
+        .categoryDisplayName = "Directional Light",
+        .key = "color",
+        .displayName = "Color",
+        .defaultValue = glm::vec3(1.0f, 1.0f, 0.98f) * 16.0f,
+        .callback = [this](const auto& color) {
+            _color = color;
+        },
+    });
 }
 
 void DirectionalLight::RegenerateLightSpaceMatrices(

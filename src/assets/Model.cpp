@@ -516,7 +516,8 @@ Model ModelLoader::LoadFile(
     Assimp::Importer importer;
     const aiScene* scene = importer.ReadFile(path.c_str(), IMPORT_FLAGS);
     if (scene == nullptr || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || scene->mRootNode == nullptr) {
-        throw std::runtime_error("Failed to load model: " + std::string(importer.GetErrorString()));
+        auto error = importer.GetErrorString();
+        throw std::runtime_error("Failed to load model: " + std::string(error));
     }
 
     std::filesystem::path dir = std::filesystem::path(path).parent_path();

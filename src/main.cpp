@@ -8,9 +8,10 @@ int main() {
     Platform platform;
     auto extensions = platform.GetVulkanRequiredExtensions();
 
-    std::vector validationFeatures {
-        vk::ValidationFeatureEnableEXT::eSynchronizationValidation,
-        vk::ValidationFeatureEnableEXT::eBestPractices,
+    std::vector<vk::ValidationFeatureEnableEXT> validationFeatures {
+        // vk::ValidationFeatureEnableEXT::eSynchronizationValidation,
+        // vk::ValidationFeatureEnableEXT::eBestPractices,
+        // vk::ValidationFeatureEnableEXT::eGpuAssisted,
     };
     dvk::Instance instance(extensions, "DSL", validationFeatures);
 

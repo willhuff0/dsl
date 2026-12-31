@@ -432,8 +432,8 @@ bool isOccluded(
 }
 
 float3 clampIndirect(float3 contribution, uint32_t bounce) {
-    return contribution;
-    // return bounce == 0 ? contribution : min(contribution, float3(10.0));
+    // return contribution;
+    return bounce == 0 ? contribution : min(contribution, float3(10.0));
 }
 
 [shader("compute")]

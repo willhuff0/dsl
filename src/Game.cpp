@@ -18,7 +18,7 @@ Game::Game(Platform* platform, Window::Ref window, dvk::Surface& surface, dvk::P
     window(std::move(window)),
     surface(surface),
     presenter(presenter),
-    flyCamera(static_cast<GLFWwindow*>(this->window->GetNativeHandle()), glm::vec3(0.0f, 0.5f, 10.0f)),
+    flyCamera(static_cast<GLFWwindow*>(this->window->GetNativeHandle()), glm::vec3(0.0f, 0.5f, 0.0f)),
     enablePathTracer(GetSettings().RegisterSetting(SettingsRegisterInfo<bool> {
         .categoryKey = "pathTracing",
         .categoryDisplayName = "Path Tracing",
@@ -46,10 +46,13 @@ Game::Game(Platform* platform, Window::Ref window, dvk::Surface& surface, dvk::P
         directionalLight.get()
     );
     GetCommandEncoder().ExecuteAndWait([&](dvk::CommandBuffer& commandBuffer) {
-        // models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/Bistro_Godot.glb", true)));
-        models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/Sponza.glb", true)));
-        models[0]->GetRoot()->SetWScale(glm::vec3(0.01f, 0.01f, 0.01f));
-        models[0]->GetRoot()->SetWPos(glm::vec3(0.0f, -5.0f, 10.0f));
+        models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/scenes/Bistro.glb", true)));
+
+        // models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/scenes/Sponza.glb", true)));
+        // models[0]->GetRoot()->SetWScale(glm::vec3(0.01f, 0.01f, 0.01f));
+        // models[0]->GetRoot()->SetWPos(glm::vec3(0.0f, -5.0f, 10.0f));
+
+        // models.emplace_back(std::make_unique<Model>(modelLoader->LoadFile(commandBuffer, 0, RESOURCE_BASEPATH "/models/scenes/classroom2.glb", true)));
     });
 
     screenshotCapturer = std::make_unique<ScreenshotCapturer>();
@@ -72,7 +75,7 @@ void Game::MainLoop() {
     gui->BeginFrame();
     gui->DrawFpsOverlay();
     gui->DrawSettings();
-    bool wantsScreenshotCapture = gui->DrawScreenshotCapture();
+    auto [wantsHdrCapture, wantsSdrCapture] = gui->DrawScreenshotCapture();
 
     flyCamera.UpdateUniforms(frameIndex);
     // terrain->Update(flyCamera.GetPos(), commandBuffer);
@@ -139,6 +142,14 @@ void Game::MainLoop() {
     }
     commandBuffer.EndRegion();
 
+    if (wantsHdrCapture) {
+        renderTexturePrevious = screenshotCapturer->Capture(
+            commandBuffer,
+            frameIndex,
+            renderTextureView->GetTexture(),
+            renderTexturePrevious);
+    }
+
     renderTexturePrevious = postProcessing->Render(
         commandBuffer,
         frameIndex,
@@ -167,7 +178,7 @@ void Game::MainLoop() {
         surfaceImage,
         surfaceImagePrevious);
 
-    if (wantsScreenshotCapture) {
+    if (wantsSdrCapture) {
         surfaceImagePrevious = screenshotCapturer->Capture(
             commandBuffer,
             frameIndex,
